@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { extractApiError } from '../api/client';
 import { findingsApi } from '../api/findings';
 import { useAuth } from '../auth/AuthContext';
+import { FindingRemediationDrawer } from '../components/FindingRemediationDrawer';
 import { ErrorState, LoadingState } from '../components/StateViews';
 import type { Finding, FindingSeverity, FindingStatus } from '../types';
 
@@ -176,6 +177,7 @@ export function FindingsPage() {
                     <p className="text-[11px] text-slate-500">
                       First seen: {new Date(f.firstSeenAt).toLocaleString()} · Last seen: {new Date(f.lastSeenAt).toLocaleString()}
                     </p>
+                    <FindingRemediationDrawer findingId={f.id} canModify={canMutateProjects} />
                   </div>
                 )}
               </div>

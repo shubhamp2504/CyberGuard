@@ -11,6 +11,8 @@ import { LoginPage } from './pages/LoginPage';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { RemediationPage } from './pages/RemediationPage';
+import { ReportsPage } from './pages/ReportsPage';
 import { ScanDetailPage } from './pages/ScanDetailPage';
 import { ScansPage } from './pages/ScansPage';
 
@@ -36,6 +38,8 @@ export function App() {
             <Route path="/scans/:scanId" element={<ScanDetailPage />} />
             <Route path="/endpoints" element={<EndpointsPage />} />
             <Route path="/findings" element={<FindingsPage />} />
+            <Route path="/remediation" element={<RemediationPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
             <Route path="/allowlist" element={<AllowlistPage />} />
             <Route path="/audit-events" element={<AuditLogPage />} />
           </Route>

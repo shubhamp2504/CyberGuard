@@ -1,5 +1,7 @@
 import {
+  CheckSquare,
   ClipboardList,
+  FileText,
   FolderGit2,
   LayoutDashboard,
   LogOut,
@@ -20,11 +22,11 @@ const navItems = [
   { to: '/scans', label: 'Scans (Source & Web)', icon: ScanSearch, end: false },
   { to: '/endpoints', label: 'Endpoint Inventory', icon: RouteIcon, end: false },
   { to: '/findings', label: 'Findings', icon: ShieldAlert, end: false },
+  { to: '/remediation', label: 'Remediation Board', icon: CheckSquare, end: false },
+  { to: '/reports', label: 'Reports & Export', icon: FileText, end: false },
 ];
 
-const upcomingItems = [
-  { label: 'Reports & Export', phase: 'Phase 6' },
-];
+const upcomingItems: { label: string; phase: string }[] = [];
 
 export function Layout() {
   const { user, logout, canViewAudit } = useAuth();
@@ -46,7 +48,7 @@ export function Layout() {
             </div>
             <div>
               <p className="text-sm font-bold tracking-wide text-white">CyberGuard</p>
-              <p className="text-[11px] text-slate-400">Phase 5 Passive Web</p>
+              <p className="text-[11px] text-slate-400">Phase 6 Reporting</p>
             </div>
           </div>
           <button
@@ -113,24 +115,26 @@ export function Layout() {
           )}
         </nav>
 
-        <div className="mt-8 border-t border-slate-800 pt-4">
-          <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            Upcoming Modules
-          </p>
-          <div className="space-y-1">
-            {upcomingItems.map((item) => (
-              <div
-                key={item.label}
-                className="flex items-center justify-between rounded-lg px-3 py-1.5 text-xs text-slate-500"
-              >
-                <span>{item.label}</span>
-                <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
-                  {item.phase}
-                </span>
-              </div>
-            ))}
+        {upcomingItems.length > 0 && (
+          <div className="mt-8 border-t border-slate-800 pt-4">
+            <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Upcoming Modules
+            </p>
+            <div className="space-y-1">
+              {upcomingItems.map((item) => (
+                <div
+                  key={item.label}
+                  className="flex items-center justify-between rounded-lg px-3 py-1.5 text-xs text-slate-500"
+                >
+                  <span>{item.label}</span>
+                  <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
+                    {item.phase}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <div className="border-t border-slate-800 pt-4">

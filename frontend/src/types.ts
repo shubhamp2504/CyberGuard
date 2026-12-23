@@ -305,3 +305,77 @@ export interface EndpointImportResult {
   bolaReviewCount: number;
   notes: string[];
 }
+
+export type RemediationPriority = 'P1_CRITICAL' | 'P2_HIGH' | 'P3_MEDIUM' | 'P4_LOW';
+
+export interface FindingComment {
+  id: string;
+  findingId: string;
+  authorName: string;
+  authorEmail: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface RemediationTask {
+  id: string;
+  findingId: string;
+  findingTitle: string;
+  findingSeverity: FindingSeverity;
+  findingStatus: FindingStatus;
+  projectName: string;
+  assetName: string;
+  assigneeEmail: string | null;
+  priority: RemediationPriority;
+  dueDate: string | null;
+  notes: string | null;
+  updatedByEmail: string;
+  updatedAt: string;
+}
+
+export interface RescanDiff {
+  previousScanId: string;
+  previousScanDate: string;
+  newFindingsCount: number;
+  persistingFindingsCount: number;
+  resolvedSincePreviousCount: number;
+}
+
+export interface ReportFindingItem {
+  id: string;
+  toolName: string;
+  ruleId: string;
+  title: string;
+  category: string;
+  severity: FindingSeverity;
+  confidence: FindingConfidence;
+  status: FindingStatus;
+  filePath: string | null;
+  lineNumber: number | null;
+  redactedEvidence: string | null;
+  remediation: string | null;
+  complianceTags: string[];
+}
+
+export interface ScanReport {
+  scanId: string;
+  projectName: string;
+  assetName: string;
+  assetType: string;
+  targetScope: string;
+  scanProfile: string;
+  scanStatus: ScanStatus;
+  generatedAt: string;
+  scanStartedAt: string | null;
+  scanFinishedAt: string | null;
+  totalFindings: number;
+  criticalCount: number;
+  highCount: number;
+  mediumCount: number;
+  lowCount: number;
+  infoCount: number;
+  rescanDiff: RescanDiff | null;
+  toolExecutions: ScanExecution[];
+  limitations: string[];
+  findings: ReportFindingItem[];
+}

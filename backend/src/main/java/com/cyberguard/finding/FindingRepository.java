@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,6 +20,10 @@ public interface FindingRepository extends JpaRepository<Finding, UUID>, JpaSpec
     Optional<Finding> findByIdWithDetails(@Param("id") UUID id);
 
     Page<Finding> findByScanJobIdOrderByCreatedAtDesc(UUID scanJobId, Pageable pageable);
+
+    List<Finding> findByScanJobId(UUID scanJobId);
+
+    List<Finding> findByAssetId(UUID assetId);
 
     long countByStatusIn(Collection<FindingStatus> statuses);
 

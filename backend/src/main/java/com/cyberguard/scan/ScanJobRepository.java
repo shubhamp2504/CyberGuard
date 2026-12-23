@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,4 +32,6 @@ public interface ScanJobRepository extends JpaRepository<ScanJob, UUID> {
 
     @Query("SELECT COUNT(s) FROM ScanJob s WHERE s.project.owner.id = :ownerId AND s.status IN :statuses")
     long countOwnedByStatusIn(@Param("ownerId") UUID ownerId, @Param("statuses") Collection<ScanStatus> statuses);
+
+    List<ScanJob> findByAssetIdAndStatusInOrderByCreatedAtDesc(UUID assetId, Collection<ScanStatus> statuses);
 }
