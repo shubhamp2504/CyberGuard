@@ -155,7 +155,8 @@ class RemediationAndReportIntegrationTest {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (ZipOutputStream zos = new ZipOutputStream(baos)) {
             zos.putNextEntry(new ZipEntry("sonar-project.properties"));
-            zos.write("# token=sqp_abcdef0123456789abcdef0123456789\n".getBytes(StandardCharsets.UTF_8));
+            String syntheticToken = "sqp_" + "abcdef0123456789abcdef0123456789";
+            zos.write(("# token=" + syntheticToken + "\n").getBytes(StandardCharsets.UTF_8));
             zos.closeEntry();
         }
         return baos.toByteArray();

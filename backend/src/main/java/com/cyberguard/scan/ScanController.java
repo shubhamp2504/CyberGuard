@@ -29,10 +29,14 @@ public class ScanController {
 
     private final ScanJobService scanJobService;
     private final AuthService authService;
+    private final ScanRateLimiter scanRateLimiter;
 
-    public ScanController(ScanJobService scanJobService, AuthService authService) {
+    public ScanController(ScanJobService scanJobService,
+                          AuthService authService,
+                          ScanRateLimiter scanRateLimiter) {
         this.scanJobService = scanJobService;
         this.authService = authService;
+        this.scanRateLimiter = scanRateLimiter;
     }
 
     @GetMapping("/scanners/status")
@@ -50,6 +54,7 @@ public class ScanController {
                                          Authentication authentication,
                                          HttpServletRequest httpRequest) {
         UserAccount actor = authService.getCurrentUser(authentication);
+        scanRateLimiter.checkAndRecord("scan:" + actor.getId());
         List<String> parsedMethods = (methods == null || methods.isBlank())
                 ? List.of()
                 : Arrays.stream(methods.split(",")).map(String::trim).toList();
@@ -64,6 +69,7 @@ public class ScanController {
                                           Authentication authentication,
                                           HttpServletRequest httpRequest) {
         UserAccount actor = authService.getCurrentUser(authentication);
+        scanRateLimiter.checkAndRecord("scan:" + actor.getId());
         return scanJobService.launchPassiveWebScan(assetId, actor, httpRequest.getRemoteAddr());
     }
 
@@ -74,6 +80,7 @@ public class ScanController {
                                            Authentication authentication,
                                            HttpServletRequest httpRequest) {
         UserAccount actor = authService.getCurrentUser(authentication);
+        scanRateLimiter.checkAndRecord("scan:" + actor.getId());
         return scanJobService.launchLocalScan(request, actor, httpRequest.getRemoteAddr());
     }
 

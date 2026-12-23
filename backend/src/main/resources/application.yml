@@ -87,6 +87,12 @@ cyberguard:
       trivy: ${CYBERGUARD_TRIVY_IMAGE:aquasec/trivy:0.58.2}
       semgrep: ${CYBERGUARD_SEMGREP_IMAGE:semgrep/semgrep:1.102.0}
       zap: ${CYBERGUARD_ZAP_IMAGE:ghcr.io/zaproxy/zaproxy:2.15.0}
+  retention:
+    audit-days: ${CYBERGUARD_RETENTION_AUDIT_DAYS:180}
+  scan:
+    rate-limit:
+      max-per-window: ${CYBERGUARD_SCAN_RATE_MAX:20}
+      window-seconds: 60
 
 logging:
   level:

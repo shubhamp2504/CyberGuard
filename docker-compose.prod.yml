@@ -1,0 +1,100 @@
+services:
+  postgres:
+    image: postgres:16.8-alpine
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cyberguard}
+      POSTGRES_USER: ${POSTGRES_USER:-cyberguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+    volumes:
+      - cyberguard_postgres_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cyberguard} -d ${POSTGRES_DB:-cyberguard}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - cyberguard-data
+
+  redis:
+    image: redis:7.4.2-alpine
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}", "--appendonly", "yes"]
+    volumes:
+      - cyberguard_redis_prod:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"${REDIS_PASSWORD}\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - cyberguard-data
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,noexec,nosuid
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SERVER_PORT: 8088
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-cyberguard}
+      POSTGRES_USER: ${POSTGRES_USER:-cyberguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?CORS_ALLOWED_ORIGINS must be set}
+      CYBERGUARD_COOKIE_SECURE: "true"
+      CYBERGUARD_BOOTSTRAP_ADMIN_EMAIL: ${CYBERGUARD_BOOTSTRAP_ADMIN_EMAIL:-}
+      CYBERGUARD_BOOTSTRAP_ADMIN_PASSWORD: ${CYBERGUARD_BOOTSTRAP_ADMIN_PASSWORD:-}
+      CYBERGUARD_RETENTION_AUDIT_DAYS: ${CYBERGUARD_RETENTION_AUDIT_DAYS:-180}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    mem_limit: 1024m
+    cpus: 1.5
+    networks:
+      - cyberguard-data
+      - cyberguard-edge
+
+  frontend:
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+    ports:
+      - "${FRONTEND_BIND_ADDR:-127.0.0.1}:8080:8080"
+    depends_on:
+      - backend
+    mem_limit: 256m
+    cpus: 0.5
+    networks:
+      - cyberguard-edge
+
+volumes:
+  cyberguard_postgres_prod:
+  cyberguard_redis_prod:
+
+networks:
+  cyberguard-data:
+    internal: true
+  cyberguard-edge:
+    driver: bridge

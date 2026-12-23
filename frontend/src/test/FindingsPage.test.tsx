@@ -11,6 +11,16 @@ vi.mock('../api/findings', () => ({
   },
 }));
 
+vi.mock('../api/remediation', () => ({
+  remediationApi: {
+    listComments: vi.fn().mockResolvedValue([]),
+    getTask: vi.fn().mockResolvedValue(null),
+    addComment: vi.fn(),
+    upsertTask: vi.fn(),
+    board: vi.fn().mockResolvedValue([]),
+  },
+}));
+
 vi.mock('../auth/AuthContext', () => ({
   useAuth: () => ({ canMutateProjects: true }),
 }));
