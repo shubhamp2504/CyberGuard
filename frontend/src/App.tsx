@@ -5,10 +5,13 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { AllowlistPage } from './pages/AllowlistPage';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { FindingsPage } from './pages/FindingsPage';
 import { LoginPage } from './pages/LoginPage';
 import { ProjectDetailPage } from './pages/ProjectDetailPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { ScanDetailPage } from './pages/ScanDetailPage';
+import { ScansPage } from './pages/ScansPage';
 
 export function App() {
   return (
@@ -28,6 +31,9 @@ export function App() {
             <Route path="/" element={<DashboardPage />} />
             <Route path="/projects" element={<ProjectsPage />} />
             <Route path="/projects/:projectId" element={<ProjectDetailPage />} />
+            <Route path="/scans" element={<ScansPage />} />
+            <Route path="/scans/:scanId" element={<ScanDetailPage />} />
+            <Route path="/findings" element={<FindingsPage />} />
             <Route path="/allowlist" element={<AllowlistPage />} />
             <Route path="/audit-events" element={<AuditLogPage />} />
           </Route>

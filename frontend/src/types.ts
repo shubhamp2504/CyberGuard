@@ -175,3 +175,87 @@ export interface ApiErrorPayload {
   message: string;
   fieldErrors?: Record<string, string>;
 }
+
+export type ScanStatus = 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED';
+export type ExecutionStatus = 'COMPLETED' | 'SKIPPED' | 'FAILED' | 'CANCELLED';
+export type FindingSeverity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW' | 'INFORMATIONAL';
+export type FindingConfidence = 'HIGH' | 'MEDIUM' | 'LOW';
+export type FindingStatus =
+  | 'OPEN'
+  | 'ACCEPTED_RISK'
+  | 'FALSE_POSITIVE'
+  | 'IN_PROGRESS'
+  | 'FIXED'
+  | 'REOPENED';
+
+export interface ScannerStatus {
+  toolName: string;
+  description: string;
+  supportedMethods: string[];
+  available: boolean;
+  versionOrImage: string;
+  availabilityNote: string;
+}
+
+export interface ScanExecution {
+  id: string;
+  toolName: string;
+  toolVersion: string | null;
+  status: ExecutionStatus;
+  findingsCount: number;
+  message: string | null;
+  durationMs: number;
+  finishedAt: string | null;
+}
+
+export interface ScanJob {
+  id: string;
+  projectId: string;
+  projectName: string;
+  assetId: string;
+  assetName: string;
+  requestedByEmail: string;
+  scanProfile: string;
+  status: ScanStatus;
+  requestedMethods: string[];
+  sourceKind: string;
+  sourceLabel: string;
+  totalFindings: number;
+  criticalCount: number;
+  highCount: number;
+  mediumCount: number;
+  lowCount: number;
+  infoCount: number;
+  summary: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  executions: ScanExecution[];
+}
+
+export interface Finding {
+  id: string;
+  projectId: string;
+  projectName: string;
+  assetId: string;
+  assetName: string;
+  scanJobId: string;
+  toolName: string;
+  ruleId: string;
+  title: string;
+  description: string;
+  category: string;
+  severity: FindingSeverity;
+  confidence: FindingConfidence;
+  status: FindingStatus;
+  filePath: string | null;
+  lineNumber: number | null;
+  redactedEvidence: string | null;
+  impact: string | null;
+  remediation: string | null;
+  referenceUrl: string | null;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  updatedAt: string;
+}
