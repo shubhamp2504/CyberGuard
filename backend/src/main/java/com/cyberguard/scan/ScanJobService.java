@@ -17,6 +17,8 @@ import com.cyberguard.scanner.SourceIntakeService;
 import com.cyberguard.scanner.SourceScannerAdapter;
 import com.cyberguard.user.RoleName;
 import com.cyberguard.user.UserAccount;
+import com.cyberguard.webscan.OwaspZapPassiveAdapter;
+import com.cyberguard.webscan.PassiveWebScannerService;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,6 +62,8 @@ public class ScanJobService {
     private final AssetService assetService;
     private final SourceIntakeService intakeService;
     private final List<SourceScannerAdapter> scannerAdapters;
+    private final PassiveWebScannerService passiveWebScanner;
+    private final OwaspZapPassiveAdapter zapAdapter;
     private final AuditService auditService;
     private final Optional<StringRedisTemplate> redisTemplate;
     private final ExecutorService workerPool = Executors.newFixedThreadPool(2);
@@ -71,6 +75,8 @@ public class ScanJobService {
                           AssetService assetService,
                           SourceIntakeService intakeService,
                           List<SourceScannerAdapter> scannerAdapters,
+                          PassiveWebScannerService passiveWebScanner,
+                          OwaspZapPassiveAdapter zapAdapter,
                           AuditService auditService,
                           @Autowired(required = false) StringRedisTemplate redisTemplate) {
         this.scanJobRepository = scanJobRepository;
@@ -80,6 +86,8 @@ public class ScanJobService {
         this.assetService = assetService;
         this.intakeService = intakeService;
         this.scannerAdapters = scannerAdapters;
+        this.passiveWebScanner = passiveWebScanner;
+        this.zapAdapter = zapAdapter;
         this.auditService = auditService;
         this.redisTemplate = Optional.ofNullable(redisTemplate);
     }
@@ -90,9 +98,106 @@ public class ScanJobService {
     }
 
     public List<ScannerStatusResponse> scannerStatuses() {
-        return scannerAdapters.stream()
-                .map(SourceScannerAdapter::checkAvailability)
-                .toList();
+        List<ScannerStatusResponse> statuses = new ArrayList<>();
+        scannerAdapters.stream().map(SourceScannerAdapter::checkAvailability).forEach(statuses::add);
+        statuses.add(passiveWebScanner.checkAvailability());
+        statuses.add(zapAdapter.checkAvailability());
+        return statuses;
+    }
+
+    @Transactional
+    public ScanJobResponse launchPassiveWebScan(UUID assetId, UserAccount actor, String ipAddress) {
+        Asset asset = loadAndAuthorizeAsset(assetId, actor);
+        if (!asset.getAssetType().isNetworkTarget()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST,
+                    "Passive web assessments apply only to WEBSITE or API assets.");
+        }
+        Set<String> methods = Set.of("PASSIVE_WEB");
+        enforceSafetyGate(asset, methods, actor, ipAddress);
+        ensureNoDuplicateActiveScan(assetId);
+
+        ScanJob job = new ScanJob(
+                UUID.randomUUID(),
+                asset.getProject(),
+                asset,
+                actor,
+                "PASSIVE_WEB",
+                "PASSIVE_WEB",
+                "NETWORK_URL",
+                truncate(asset.getCanonicalTarget(), 500),
+                null
+        );
+        ScanJob saved = scanJobRepository.save(job);
+        auditService.record(actor, "PASSIVE_WEB_SCAN_QUEUED", "SCAN_JOB", saved.getId().toString(),
+                "SUCCESS", "Target=" + asset.getCanonicalTarget(), ipAddress);
+
+        UUID jobId = saved.getId();
+        String targetUrl = asset.getCanonicalTarget();
+        Runnable dispatch = () -> {
+            notifyRedisQueue(jobId);
+            workerPool.submit(() -> executePassiveWebJob(jobId, targetUrl));
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    dispatch.run();
+                }
+            });
+        } else {
+            dispatch.run();
+        }
+        return ScanJobResponse.from(saved, List.of());
+    }
+
+    private void executePassiveWebJob(UUID jobId, String targetUrl) {
+        try {
+            ScanJob job = scanJobRepository.findByIdWithDetails(jobId).orElse(null);
+            if (job == null) return;
+            if (job.isCancelRequested()) {
+                job.setStatus(ScanStatus.CANCELLED);
+                job.setFinishedAt(Instant.now());
+                scanJobRepository.save(job);
+                return;
+            }
+            job.setStatus(ScanStatus.RUNNING);
+            job.setStartedAt(Instant.now());
+            scanJobRepository.save(job);
+
+            List<NormalizedFinding> allFindings = new ArrayList<>();
+            int completed = 0, skipped = 0, failed = 0;
+            boolean cancelled = false;
+
+            List<ScannerExecutionResult> results = List.of(
+                    passiveWebScanner.assess(targetUrl, () -> isCancelRequested(jobId)),
+                    zapAdapter.assess(targetUrl, () -> isCancelRequested(jobId))
+            );
+            for (ScannerExecutionResult r : results) {
+                executionRepository.save(new ScanExecution(
+                        UUID.randomUUID(), job, r.toolName(), r.toolVersion(),
+                        r.status(), r.findings().size(), truncate(r.message(), 1950),
+                        r.durationMs(), Instant.now()
+                ));
+                switch (r.status()) {
+                    case COMPLETED -> {
+                        completed++;
+                        allFindings.addAll(r.findings());
+                    }
+                    case SKIPPED -> skipped++;
+                    case FAILED -> failed++;
+                    case CANCELLED -> cancelled = true;
+                }
+            }
+            persistFindingsAndUpdateCounts(job, allFindings, completed, skipped, failed, cancelled);
+        } catch (Exception ex) {
+            log.error("Passive web scan job {} failed", jobId, ex);
+            scanJobRepository.findById(jobId).ifPresent(j -> {
+                j.setStatus(ScanStatus.FAILED);
+                j.setErrorMessage(truncate(ex.getMessage(), 1950));
+                j.setFinishedAt(Instant.now());
+                scanJobRepository.save(j);
+            });
+        }
     }
 
     @Transactional

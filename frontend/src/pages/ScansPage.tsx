@@ -34,10 +34,12 @@ export function ScansPage() {
   const [scanners, setScanners] = useState<ScannerStatus[]>([]);
   const [scans, setScans] = useState<ScanJob[]>([]);
   const [assets, setAssets] = useState<(Asset & { projectName: string })[]>([]);
+  const [webAssets, setWebAssets] = useState<(Asset & { projectName: string })[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [selectedAssetId, setSelectedAssetId] = useState('');
+  const [selectedWebAssetId, setSelectedWebAssetId] = useState('');
   const [selectedMethods, setSelectedMethods] = useState<string[]>(['SAST', 'SECRETS', 'SCA']);
   const [zipFile, setZipFile] = useState<File | null>(null);
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -60,9 +62,13 @@ export function ScansPage() {
           return list.map((a) => ({ ...a, projectName: p.name }));
         })
       );
-      const flat = assetLists.flat().filter((a) => a.assetType !== 'WEBSITE' && a.assetType !== 'API');
-      setAssets(flat);
-      setSelectedAssetId((prev) => prev || flat.find((a) => a.authorisationStatus === 'AUTHORISED')?.id || '');
+      const allAssets = assetLists.flat();
+      const sourceOnly = allAssets.filter((a) => a.assetType !== 'WEBSITE' && a.assetType !== 'API');
+      const webOnly = allAssets.filter((a) => a.assetType === 'WEBSITE' || a.assetType === 'API');
+      setAssets(sourceOnly);
+      setWebAssets(webOnly);
+      setSelectedAssetId((prev) => prev || sourceOnly.find((a) => a.authorisationStatus === 'AUTHORISED')?.id || '');
+      setSelectedWebAssetId((prev) => prev || webOnly.find((a) => a.authorisationStatus === 'AUTHORISED')?.id || '');
     } catch (err) {
       setError(extractApiError(err, 'Unable to load scan center.'));
     } finally {
@@ -103,6 +109,24 @@ export function ScansPage() {
       navigate(`/scans/${created.id}`);
     } catch (err) {
       setLaunchError(extractApiError(err, 'Failed to launch scan.'));
+    } finally {
+      setLaunching(false);
+    }
+  };
+
+  const handleLaunchWeb = async (e: FormEvent) => {
+    e.preventDefault();
+    setLaunchError(null);
+    if (!selectedWebAssetId) {
+      setLaunchError('Please select an authorised WEBSITE or API asset.');
+      return;
+    }
+    setLaunching(true);
+    try {
+      const created = await scansApi.launchPassiveWeb(selectedWebAssetId);
+      navigate(`/scans/${created.id}`);
+    } catch (err) {
+      setLaunchError(extractApiError(err, 'Failed to launch passive web assessment.'));
     } finally {
       setLaunching(false);
     }
@@ -162,6 +186,7 @@ export function ScansPage() {
       </section>
 
       {canMutateProjects && (
+        <div className="grid gap-4 lg:grid-cols-2">
         <form
           onSubmit={(e) => void handleLaunch(e)}
           className="space-y-4 rounded-xl border border-slate-800 bg-surface p-6"
@@ -175,7 +200,7 @@ export function ScansPage() {
               {launchError}
             </div>
           )}
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4">
             <div>
               <label htmlFor="scan-asset" className="mb-1 block text-xs font-medium text-slate-300">
                 Target Asset *
@@ -230,10 +255,56 @@ export function ScansPage() {
               className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-60"
             >
               <Play className="h-4 w-4" />
-              {launching ? 'Launching...' : 'Start Scan'}
+              {launching ? 'Launching...' : 'Start Source Scan'}
             </button>
           </div>
         </form>
+
+        <form
+          onSubmit={(e) => void handleLaunchWeb(e)}
+          className="flex flex-col justify-between space-y-4 rounded-xl border border-slate-800 bg-surface p-6"
+        >
+          <div className="space-y-3">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+              <ScanSearch className="h-4 w-4 text-emerald-400" />
+              Launch Passive Web / Staging Assessment
+            </h2>
+            <p className="text-xs text-slate-400">
+              Safe read-only GET checks for HTTPS/TLS, security headers, cookies (values redacted), CORS,
+              info disclosure, and rate-limit header observations. Every redirect hop is revalidated by the
+              SSRF guard. Active tests are disabled.
+            </p>
+            <div>
+              <label htmlFor="scan-web-asset" className="mb-1 block text-xs font-medium text-slate-300">
+                Website / API Asset *
+              </label>
+              <select
+                id="scan-web-asset"
+                value={selectedWebAssetId}
+                onChange={(e) => setSelectedWebAssetId(e.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slatebg px-3 py-2 text-sm text-white"
+              >
+                <option value="">Select a WEBSITE or API asset...</option>
+                {webAssets.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.projectName} / {a.name} ({a.authorisationStatus})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={launching || !selectedWebAssetId}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
+            >
+              <Play className="h-4 w-4" />
+              {launching ? 'Launching...' : 'Start Passive Web Check'}
+            </button>
+          </div>
+        </form>
+        </div>
       )}
 
       <div className="overflow-x-auto rounded-xl border border-slate-800 bg-surface">

@@ -17,13 +17,12 @@ import { useAuth } from '../auth/AuthContext';
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/projects', label: 'Projects & Assets', icon: FolderGit2, end: false },
-  { to: '/scans', label: 'Source & SCA Scans', icon: ScanSearch, end: false },
+  { to: '/scans', label: 'Scans (Source & Web)', icon: ScanSearch, end: false },
   { to: '/endpoints', label: 'Endpoint Inventory', icon: RouteIcon, end: false },
   { to: '/findings', label: 'Findings', icon: ShieldAlert, end: false },
 ];
 
 const upcomingItems = [
-  { label: 'Web / ZAP Passive', phase: 'Phase 5' },
   { label: 'Reports & Export', phase: 'Phase 6' },
 ];
 
@@ -47,7 +46,7 @@ export function Layout() {
             </div>
             <div>
               <p className="text-sm font-bold tracking-wide text-white">CyberGuard</p>
-              <p className="text-[11px] text-slate-400">Phase 4 API Inventory</p>
+              <p className="text-[11px] text-slate-400">Phase 5 Passive Web</p>
             </div>
           </div>
           <button

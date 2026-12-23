@@ -57,6 +57,16 @@ public class ScanController {
                 httpRequest.getRemoteAddr());
     }
 
+    @PostMapping("/assets/{assetId}/scans/passive-web")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_ANALYST', 'DEVELOPER')")
+    public ScanJobResponse passiveWebScan(@PathVariable UUID assetId,
+                                          Authentication authentication,
+                                          HttpServletRequest httpRequest) {
+        UserAccount actor = authService.getCurrentUser(authentication);
+        return scanJobService.launchPassiveWebScan(assetId, actor, httpRequest.getRemoteAddr());
+    }
+
     @PostMapping("/scans")
     @ResponseStatus(HttpStatus.ACCEPTED)
     @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_ANALYST', 'DEVELOPER')")

@@ -27,6 +27,11 @@ export const scansApi = {
     return res.data;
   },
 
+  async launchPassiveWeb(assetId: string): Promise<ScanJob> {
+    const res = await api.post<ScanJob>(`/api/v1/assets/${assetId}/scans/passive-web`);
+    return res.data;
+  },
+
   async cancel(scanId: string): Promise<ScanJob> {
     const res = await api.post<ScanJob>(`/api/v1/scans/${scanId}/cancel`);
     return res.data;

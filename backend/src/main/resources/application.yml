@@ -86,6 +86,7 @@ cyberguard:
       gitleaks: ${CYBERGUARD_GITLEAKS_IMAGE:zricethezav/gitleaks:v8.21.2}
       trivy: ${CYBERGUARD_TRIVY_IMAGE:aquasec/trivy:0.58.2}
       semgrep: ${CYBERGUARD_SEMGREP_IMAGE:semgrep/semgrep:1.102.0}
+      zap: ${CYBERGUARD_ZAP_IMAGE:ghcr.io/zaproxy/zaproxy:2.15.0}
 
 logging:
   level:
