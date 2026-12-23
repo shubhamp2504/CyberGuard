@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { extractApiError } from '../api/client';
 import { projectsApi } from '../api/projects';
 import { useAuth } from '../auth/AuthContext';
+import { AssetsPanel } from '../components/AssetsPanel';
 import { ErrorState, LoadingState, PermissionDeniedState } from '../components/StateViews';
 import type { EnvironmentType, Project } from '../types';
 
@@ -198,13 +199,7 @@ export function ProjectDetailPage() {
         )}
       </form>
 
-      <section className="rounded-xl border border-dashed border-slate-700 bg-surface/60 p-6">
-        <h2 className="text-sm font-semibold text-slate-200">Assets, Authorisation & Scans (Upcoming)</h2>
-        <p className="mt-1 text-xs text-slate-400">
-          Phase 2 adds target registration, multi-module links, authorisation records, and SSRF allowlist
-          validation. Phase 3 adds Gitleaks, Trivy/CycloneDX, and Semgrep scanning.
-        </p>
-      </section>
+      <AssetsPanel projectId={project.id} canModify={Boolean(canModify)} />
     </div>
   );
 }

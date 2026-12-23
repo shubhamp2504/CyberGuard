@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  ShieldAlert,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -13,11 +14,10 @@ import { useAuth } from '../auth/AuthContext';
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/projects', label: 'Projects', icon: FolderGit2, end: false },
+  { to: '/projects', label: 'Projects & Assets', icon: FolderGit2, end: false },
 ];
 
 const upcomingItems = [
-  { label: 'Assets & Allowlist', phase: 'Phase 2' },
   { label: 'Source & SCA Scans', phase: 'Phase 3' },
   { label: 'Endpoint Inventory', phase: 'Phase 4' },
   { label: 'Web / ZAP Passive', phase: 'Phase 5' },
@@ -44,7 +44,7 @@ export function Layout() {
             </div>
             <div>
               <p className="text-sm font-bold tracking-wide text-white">CyberGuard</p>
-              <p className="text-[11px] text-slate-400">Phase 1 Foundation</p>
+              <p className="text-[11px] text-slate-400">Phase 2 Safety Gate</p>
             </div>
           </div>
           <button
@@ -78,20 +78,36 @@ export function Layout() {
           ))}
 
           {canViewAudit && (
-            <NavLink
-              to="/audit-events"
-              onClick={() => setSidebarOpen(false)}
-              className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                  isActive
-                    ? 'bg-sky-500/15 text-sky-300'
-                    : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
-                }`
-              }
-            >
-              <ClipboardList className="h-4 w-4" />
-              Audit Log
-            </NavLink>
+            <>
+              <NavLink
+                to="/allowlist"
+                onClick={() => setSidebarOpen(false)}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                    isActive
+                      ? 'bg-sky-500/15 text-sky-300'
+                      : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  }`
+                }
+              >
+                <ShieldAlert className="h-4 w-4" />
+                Staging Allowlist
+              </NavLink>
+              <NavLink
+                to="/audit-events"
+                onClick={() => setSidebarOpen(false)}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                    isActive
+                      ? 'bg-sky-500/15 text-sky-300'
+                      : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                  }`
+                }
+              >
+                <ClipboardList className="h-4 w-4" />
+                Audit Log
+              </NavLink>
+            </>
           )}
         </nav>
 

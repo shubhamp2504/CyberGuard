@@ -12,6 +12,7 @@ interface AuthContextValue {
   refresh: () => Promise<void>;
   canMutateProjects: boolean;
   canViewAudit: boolean;
+  isAdmin: boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -57,10 +58,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const canMutateProjects =
     roles.includes('ADMIN') || roles.includes('SECURITY_ANALYST') || roles.includes('DEVELOPER');
   const canViewAudit = roles.includes('ADMIN') || roles.includes('SECURITY_ANALYST');
+  const isAdmin = roles.includes('ADMIN');
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, register, logout, refresh, canMutateProjects, canViewAudit }}
+      value={{ user, loading, login, register, logout, refresh, canMutateProjects, canViewAudit, isAdmin }}
     >
       {children}
     </AuthContext.Provider>
