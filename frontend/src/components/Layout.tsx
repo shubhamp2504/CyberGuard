@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Route as RouteIcon,
   ScanSearch,
   ShieldAlert,
   ShieldCheck,
@@ -17,11 +18,11 @@ const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/projects', label: 'Projects & Assets', icon: FolderGit2, end: false },
   { to: '/scans', label: 'Source & SCA Scans', icon: ScanSearch, end: false },
+  { to: '/endpoints', label: 'Endpoint Inventory', icon: RouteIcon, end: false },
   { to: '/findings', label: 'Findings', icon: ShieldAlert, end: false },
 ];
 
 const upcomingItems = [
-  { label: 'Endpoint Inventory', phase: 'Phase 4' },
   { label: 'Web / ZAP Passive', phase: 'Phase 5' },
   { label: 'Reports & Export', phase: 'Phase 6' },
 ];
@@ -46,7 +47,7 @@ export function Layout() {
             </div>
             <div>
               <p className="text-sm font-bold tracking-wide text-white">CyberGuard</p>
-              <p className="text-[11px] text-slate-400">Phase 3 Source Scanning</p>
+              <p className="text-[11px] text-slate-400">Phase 4 API Inventory</p>
             </div>
           </div>
           <button

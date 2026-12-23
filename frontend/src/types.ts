@@ -259,3 +259,49 @@ export interface Finding {
   lastSeenAt: string;
   updatedAt: string;
 }
+
+export type EndpointSourceKind = 'OPENAPI_3' | 'SPRING_MVC_SOURCE';
+export type EndpointAuthStatus =
+  | 'DECLARED'
+  | 'MISSING'
+  | 'ANON_OR_PUBLIC'
+  | 'EXEMPT_BY_RULE'
+  | 'INCONSISTENT';
+
+export interface EndpointEntry {
+  id: string;
+  projectId: string;
+  projectName: string;
+  assetId: string;
+  assetName: string;
+  sourceKind: EndpointSourceKind;
+  httpMethod: string;
+  path: string;
+  controllerClass: string | null;
+  handlerMethod: string | null;
+  responseMode: string;
+  authStatus: EndpointAuthStatus;
+  securityDetails: string | null;
+  reviewFlags: string[];
+  filePath: string | null;
+  lineNumber: number | null;
+  updatedAt: string;
+}
+
+export interface EndpointSummary {
+  totalEndpoints: number;
+  openApiCount: number;
+  springMvcCount: number;
+  missingAuthCount: number;
+  anonOrPublicCount: number;
+  bolaReviewCount: number;
+}
+
+export interface EndpointImportResult {
+  sourceKind: EndpointSourceKind;
+  discoveredCount: number;
+  upsertedCount: number;
+  anonOrMissingAuthCount: number;
+  bolaReviewCount: number;
+  notes: string[];
+}
