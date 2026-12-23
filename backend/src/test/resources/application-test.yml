@@ -1,0 +1,30 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:cyberguard_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  data:
+    redis:
+      repositories:
+        enabled: false
+
+management:
+  health:
+    redis:
+      enabled: false
+
+cyberguard:
+  auth:
+    cookie-secure: false
+    rate-limit:
+      max-attempts: 100
+      window-seconds: 60
+  bootstrap-admin:
+    email:
+    password:

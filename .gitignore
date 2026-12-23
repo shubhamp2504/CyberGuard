@@ -1,0 +1,32 @@
+# Operating system / editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+*.iml
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pfx
+*.jks
+*.p12
+*.pem
+*.key
+
+# Backend (Maven / Java)
+backend/target/
+*.log
+hs_err_pid*
+
+# Frontend (Node / Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+
+# Scan workspaces / temporary evidence
+workspaces/
+tmp/
