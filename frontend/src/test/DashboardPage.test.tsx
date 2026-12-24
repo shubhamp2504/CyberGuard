@@ -103,6 +103,18 @@ vi.mock('../api/dashboard', () => ({
   },
 }));
 
+vi.mock('../api/scans', () => ({
+  scansApi: {
+    list: vi.fn().mockResolvedValue({
+      items: [],
+      page: 0,
+      size: 10,
+      totalItems: 0,
+      totalPages: 0,
+    }),
+  },
+}));
+
 vi.mock('../api/threatIntel', () => ({
   threatIntelApi: {
     summary: vi.fn().mockResolvedValue({
@@ -161,6 +173,9 @@ describe('DashboardPage', () => {
     expect(screen.getByText('Attack-Vector Readiness Matrix')).toBeInTheDocument();
     expect(screen.getByText('Credential & Token Theft')).toBeInTheDocument();
     expect(screen.getByText('CVE-2022-22965')).toBeInTheDocument();
+    expect(screen.getByText('Asset Authorisation')).toBeInTheDocument();
+    expect(screen.getByText('Protected Endpoints')).toBeInTheDocument();
+    expect(screen.getByText('Remediation Progress')).toBeInTheDocument();
     expect(screen.queryByText(/arrives in Phase 2/i)).not.toBeInTheDocument();
   });
 });

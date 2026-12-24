@@ -29,13 +29,20 @@ import {
 } from 'recharts';
 import { extractApiError } from '../api/client';
 import { dashboardApi } from '../api/dashboard';
+import { scansApi } from '../api/scans';
 import { threatIntelApi } from '../api/threatIntel';
 import { useAuth } from '../auth/AuthContext';
+import {
+  AnimatedProgressBar,
+  RadialPostureGauge,
+  computeScanProgress,
+} from '../components/ScanProgressBar';
 import { ErrorState, LoadingState } from '../components/StateViews';
 import type {
   DashboardSummary,
   FindingSeverity,
   HealthResponse,
+  ScanJob,
   ScanStatus,
   ThreatIntelSummary,
 } from '../types';
@@ -128,6 +135,7 @@ export function DashboardPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [threatSummary, setThreatSummary] = useState<ThreatIntelSummary | null>(null);
+  const [activeScans, setActiveScans] = useState<ScanJob[]>([]);
   const [syncingKev, setSyncingKev] = useState(false);
   const [kevError, setKevError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -143,14 +151,20 @@ export function DashboardPage() {
     }
     setError(null);
     try {
-      const [s, h, t] = await Promise.all([
+      const [s, h, t, scanPage] = await Promise.all([
         dashboardApi.summary(),
         dashboardApi.health().catch(() => null),
         threatIntelApi.summary().catch(() => null),
+        scansApi.list(0, 10).catch(() => null),
       ]);
       setSummary(s);
       setHealth(h);
       setThreatSummary(t);
+      if (scanPage) {
+        setActiveScans(
+          scanPage.items.filter((sc) => sc.status === 'QUEUED' || sc.status === 'RUNNING')
+        );
+      }
       setLastUpdated(new Date());
     } catch (err) {
       setError(extractApiError(err, 'Failed to load dashboard summary.'));
@@ -177,6 +191,23 @@ export function DashboardPage() {
   useEffect(() => {
     void load(false);
   }, [load]);
+
+  useEffect(() => {
+    if (activeScans.length === 0) return;
+    const timer = window.setInterval(() => {
+      void scansApi
+        .list(0, 10)
+        .then((page) => {
+          const running = page.items.filter((sc) => sc.status === 'QUEUED' || sc.status === 'RUNNING');
+          setActiveScans(running);
+          if (running.length === 0) {
+            void load(true);
+          }
+        })
+        .catch(() => {});
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [activeScans.length, load]);
 
   const severityRows = useMemo(() => {
     if (!summary) return [];
@@ -281,53 +312,114 @@ export function DashboardPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Executive Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800/80 pb-5">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-white">
-              Security Posture Overview
-            </h1>
-            <span className="rounded-full border border-sky-500/30 bg-sky-950/50 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
-              {summary.scopeLabel}
-            </span>
+    <div className="space-y-6 cg-fade-up">
+      {/* Executive Hero Command Card with Animated Radial Gauges */}
+      <div className="cg-hero-mesh rounded-2xl border border-slate-800/90 bg-surface p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl font-bold tracking-tight text-white">
+                Security Posture Overview
+              </h1>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-500/30 bg-sky-950/60 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 cg-glow-pulse" aria-hidden="true" />
+                {summary.scopeLabel}
+              </span>
+            </div>
+            <p className="mt-1 text-sm text-slate-400">
+              Welcome back, <span className="font-medium text-slate-200">{user?.fullName}</span>.
+              Live posture gauges and threat metrics synced directly from PostgreSQL
+              {lastUpdated ? ` · Updated ${lastUpdated.toLocaleTimeString()}` : ''}.
+            </p>
           </div>
-          <p className="mt-1 text-sm text-slate-400">
-            Welcome back, <span className="font-medium text-slate-200">{user?.fullName}</span>.
-            Live metrics aggregated directly from authorised workspace records
-            {lastUpdated ? ` · Updated ${lastUpdated.toLocaleTimeString()}` : ''}.
-          </p>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void load(true)}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slatebg/80 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-slate-500 hover:bg-surfacealt disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+              Refresh
+            </button>
+            <Link
+              to="/reports"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slatebg/80 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-slate-500 hover:bg-surfacealt"
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+              Export Reports
+            </Link>
+            {canMutateProjects && (
+              <Link
+                to="/scans"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:bg-sky-400"
+              >
+                <ScanSearch className="h-3.5 w-3.5" aria-hidden="true" />
+                Run Assessment
+              </Link>
+            )}
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void load(true)}
-            disabled={refreshing}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-surface px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-surfacealt disabled:opacity-60"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
-            Refresh
-          </button>
-          <Link
-            to="/reports"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-surface px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-surfacealt"
-          >
-            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-            Export Reports
-          </Link>
-          {canMutateProjects && (
-            <Link
-              to="/scans"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:bg-sky-400"
-            >
-              <ScanSearch className="h-3.5 w-3.5" aria-hidden="true" />
-              Run Assessment
-            </Link>
-          )}
+        {/* Animated Radial Posture Gauges */}
+        <div className="mt-6 grid gap-6 border-t border-slate-800/70 pt-5 sm:grid-cols-3">
+          <RadialPostureGauge
+            value={authCoveragePct}
+            label="Asset Authorisation"
+            caption={`${summary.authorisedAssets} of ${summary.totalAssets} approved`}
+            color="#34d399"
+          />
+          <RadialPostureGauge
+            value={declaredPct}
+            label="Protected Endpoints"
+            caption={`${summary.declaredAuthEndpoints.toLocaleString()} of ${summary.totalEndpoints.toLocaleString()} routes`}
+            color="#38bdf8"
+          />
+          <RadialPostureGauge
+            value={remediationPct}
+            label="Remediation Progress"
+            caption={`${summary.fixedFindings} of ${summary.totalFindings} fixed`}
+            color={remediationPct >= 75 ? '#34d399' : remediationPct >= 30 ? '#f59e0b' : '#f43f5e'}
+          />
         </div>
       </div>
+
+      {/* Live Active Scans Monitor */}
+      {activeScans.length > 0 && (
+        <section
+          aria-label="Active scan progress"
+          className="space-y-3 rounded-xl border border-sky-700/70 bg-sky-950/25 p-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-sky-200">
+              <span className="h-2 w-2 rounded-full bg-sky-400 cg-glow-pulse" aria-hidden="true" />
+              Live Assessments In Progress ({activeScans.length})
+            </p>
+            <Link to="/scans" className="text-xs font-medium text-sky-300 hover:underline">
+              Open Scan Center →
+            </Link>
+          </div>
+          {activeScans.map((scan) => {
+            const prog = computeScanProgress(scan);
+            return (
+              <Link
+                key={scan.id}
+                to={`/scans/${scan.id}`}
+                className="block rounded-lg border border-sky-800/60 bg-slatebg/70 p-3 transition hover:border-sky-500"
+              >
+                <AnimatedProgressBar
+                  percent={prog.percent}
+                  label={`${scan.projectName} / ${scan.assetName} — ${prog.stageLabel}`}
+                  sublabel={`${prog.completedTools}/${prog.expectedTools.length} engines`}
+                  tone="sky"
+                  active
+                />
+              </Link>
+            );
+          })}
+        </section>
+      )}
 
       {/* Critical Attention Banner */}
       {criticalCount > 0 && (
@@ -359,7 +451,7 @@ export function DashboardPage() {
 
       {/* KPI Strip */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <div className="relative overflow-hidden rounded-xl border border-slate-800/90 bg-surface p-4">
+        <div className="cg-card-hover relative overflow-hidden rounded-xl border border-slate-800/90 bg-surface p-4">
           <div className="h-0.5 w-full bg-gradient-to-r from-sky-500 to-sky-400/20" aria-hidden="true" />
           <div className="mt-3 flex items-center justify-between">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -375,7 +467,7 @@ export function DashboardPage() {
           </p>
         </div>
 
-        <div className="relative overflow-hidden rounded-xl border border-slate-800/90 bg-surface p-4">
+        <div className="cg-card-hover relative overflow-hidden rounded-xl border border-slate-800/90 bg-surface p-4">
           <div className="h-0.5 w-full bg-gradient-to-r from-emerald-500 to-emerald-400/20" aria-hidden="true" />
           <div className="mt-3 flex items-center justify-between">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -388,9 +480,9 @@ export function DashboardPage() {
             <span className="text-sm font-medium text-slate-500">/ {summary.totalAssets}</span>
           </p>
           <div className="mt-2 flex items-center gap-2">
-            <div className="h-1.5 flex-1 rounded-full bg-slate-800">
+            <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
               <div
-                className="h-1.5 rounded-full bg-emerald-400 transition-all"
+                className="h-1.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-700"
                 style={{ width: `${authCoveragePct}%` }}
               />
             </div>
@@ -400,7 +492,7 @@ export function DashboardPage() {
           </div>
         </div>
 
-        <div className="relative overflow-hidden rounded-xl border border-slate-800/90 bg-surface p-4">
+        <div className="cg-card-hover relative overflow-hidden rounded-xl border border-slate-800/90 bg-surface p-4">
           <div className="h-0.5 w-full bg-gradient-to-r from-rose-500 to-amber-400/20" aria-hidden="true" />
           <div className="mt-3 flex items-center justify-between">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -415,7 +507,7 @@ export function DashboardPage() {
           </p>
         </div>
 
-        <div className="relative overflow-hidden rounded-xl border border-slate-800/90 bg-surface p-4">
+        <div className="cg-card-hover relative overflow-hidden rounded-xl border border-slate-800/90 bg-surface p-4">
           <div className="h-0.5 w-full bg-gradient-to-r from-indigo-500 to-indigo-400/20" aria-hidden="true" />
           <div className="mt-3 flex items-center justify-between">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -432,7 +524,7 @@ export function DashboardPage() {
           </p>
         </div>
 
-        <div className="relative overflow-hidden rounded-xl border border-slate-800/90 bg-surface p-4">
+        <div className="cg-card-hover relative overflow-hidden rounded-xl border border-slate-800/90 bg-surface p-4">
           <div className="h-0.5 w-full bg-gradient-to-r from-cyan-500 to-cyan-400/20" aria-hidden="true" />
           <div className="mt-3 flex items-center justify-between">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">

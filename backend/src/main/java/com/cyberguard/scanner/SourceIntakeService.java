@@ -22,9 +22,9 @@ import java.util.zip.ZipInputStream;
 @Service
 public class SourceIntakeService {
 
-    private static final long MAX_ZIP_BYTES = 50L * 1024 * 1024;       // 50 MB upload cap
-    private static final long MAX_EXTRACTED_BYTES = 200L * 1024 * 1024; // 200 MB zip-bomb cap
-    private static final int MAX_ENTRIES = 25_000;
+    private static final long MAX_ZIP_BYTES = 500L * 1024 * 1024;         // 500 MB upload cap
+    private static final long MAX_EXTRACTED_BYTES = 2048L * 1024 * 1024;  // 2 GB zip-bomb cap
+    private static final int MAX_ENTRIES = 100_000;
     private static final int BUFFER_SIZE = 8192;
 
     private final List<Path> allowedLocalRoots;
@@ -44,7 +44,7 @@ public class SourceIntakeService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Uploaded archive is empty.");
         }
         if (file.getSize() > MAX_ZIP_BYTES) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Uploaded archive exceeds 50 MB limit.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Uploaded archive exceeds 500 MB limit.");
         }
         String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename().toLowerCase() : "";
         if (!originalName.endsWith(".zip")) {

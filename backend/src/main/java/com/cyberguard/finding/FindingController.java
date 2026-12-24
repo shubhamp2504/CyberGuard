@@ -40,6 +40,7 @@ public class FindingController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String toolName,
             @RequestParam(required = false) String rule,
+            @RequestParam(required = false) String path,
             @RequestParam(required = false) Boolean assignedToMe,
             @RequestParam(required = false) Boolean unassignedOnly,
             @RequestParam(defaultValue = "0") int page,
@@ -48,7 +49,7 @@ public class FindingController {
     ) {
         UserAccount actor = authService.getCurrentUser(authentication);
         return findingService.list(actor, projectId, assetId, scanJobId, severity, status,
-                category, toolName, rule, assignedToMe, unassignedOnly, page, size);
+                category, toolName, rule, path, assignedToMe, unassignedOnly, page, size);
     }
 
     @GetMapping("/{findingId}")

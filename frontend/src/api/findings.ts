@@ -9,6 +9,7 @@ export interface FindingFilters {
   status?: FindingStatus | '';
   category?: string;
   rule?: string;
+  path?: string;
   assignedToMe?: boolean;
   unassignedOnly?: boolean;
   toolName?: string;
@@ -27,6 +28,7 @@ export const findingsApi = {
         status: filters.status || undefined,
         category: filters.category || undefined,
         rule: filters.rule || undefined,
+        path: filters.path || undefined,
         assignedToMe: filters.assignedToMe ? true : undefined,
         unassignedOnly: filters.unassignedOnly ? true : undefined,
         toolName: filters.toolName || undefined,

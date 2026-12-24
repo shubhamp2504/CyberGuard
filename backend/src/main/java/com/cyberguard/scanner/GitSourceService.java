@@ -27,7 +27,7 @@ import java.util.stream.Stream;
 public class GitSourceService {
 
     private static final Pattern SAFE_BRANCH = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._/\\-]{0,127}$");
-    private static final long MAX_WORKSPACE_BYTES = 200L * 1024 * 1024;
+    private static final long MAX_WORKSPACE_BYTES = 2048L * 1024 * 1024;
     private static final int LIST_TIMEOUT_SEC = 20;
     private static final int CLONE_TIMEOUT_SEC = 120;
 
@@ -100,7 +100,7 @@ public class GitSourceService {
         if (totalBytes > MAX_WORKSPACE_BYTES) {
             deleteQuietly(workspace);
             throw new ApiException(HttpStatus.BAD_REQUEST,
-                    "Cloned branch exceeds 200 MB workspace safety limit.");
+                    "Cloned branch exceeds 2 GB workspace safety limit.");
         }
         return workspace;
     }

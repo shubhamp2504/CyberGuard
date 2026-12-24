@@ -37,7 +37,7 @@ Think of CyberGuard as a **safety check-up clinic for your software** — it ins
 1. **Create a Project** → Sidebar → **Projects & Assets** → **New Project** (optionally add your HTTPS Git repo URL — CyberGuard auto-fills it on the Scans page!).
 2. **Register an Asset** → Inside your project, add a `REPOSITORY`, `MODULE` (supports parent/child monorepo modules!), `WEBSITE`, or `API`.
 3. **Authorise the Asset** → Click **Authorise / Revoke** → pick `AUTHORISED` → record the approval reference & approver name. *(No scan can run without written approval.)*
-4. **Run a Scan** → Sidebar → **Scans (Source & Web)** → choose **`Git Branch`** (paste HTTPS URL → **Load Branches** → pick branch → **Scan Branch**) **OR** **`Upload ZIP`** (upload `.zip`, max 50 MB).
+4. **Run a Scan** → Sidebar → **Scans (Source & Web)** → choose **`Git Branch`** (paste HTTPS URL → **Load Branches** → pick branch → **Scan Branch**) **OR** **`Upload ZIP`** (upload `.zip`, max 500 MB).
 5. **Triage, Assign & Report** → Open **Findings** (group **By File** or **By Rule**, read Before/After fixes, select multiple checkboxes to assign/update in bulk) → track progress on **Remediation Board** → download **PDF / CSV** under **Reports & Export**.
 
 ---
@@ -86,7 +86,7 @@ Tracks **real actively exploited vulnerabilities** from the official **CISA Know
 *(Safety: only HTTPS URLs without embedded passwords are accepted; shallow `--depth 1` clone; `.git` stripped; workspace deleted after completion.)*
 
 #### Uploading a `.zip` Archive
-Switch to **`Upload ZIP`**, choose a `.zip` (max 50 MB), pick checks, and click **Start ZIP Scan**.
+Switch to **`Upload ZIP`**, choose a `.zip` (max 500 MB), pick checks, and click **Start ZIP Scan**.
 
 #### Passive Web / Staging Check
 Select an `AUTHORISED` `WEBSITE` or `API` asset → **Start Passive Web Check** (gentle read-only GET checks for HTTPS/TLS, security headers, redacted cookies, CORS, and info disclosure).

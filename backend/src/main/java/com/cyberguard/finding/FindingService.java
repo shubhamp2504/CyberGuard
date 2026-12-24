@@ -45,7 +45,7 @@ public class FindingService {
     @Transactional(readOnly = true)
     public PageResponse<FindingResponse> list(UserAccount actor, UUID projectId, UUID assetId, UUID scanJobId,
                                               FindingSeverity severity, FindingStatus status,
-                                              String category, String toolName, String rule,
+                                              String category, String toolName, String rule, String path,
                                               Boolean assignedToMe, Boolean unassignedOnly,
                                               int page, int size) {
         int safePage = Math.max(page, 0);
@@ -119,6 +119,17 @@ public class FindingService {
                         .replace("%", "\\%")
                         .replace("_", "\\_");
                 predicates.add(cb.like(cb.upper(root.get("ruleId")), "%" + escaped + "%", '\\'));
+            }
+            if (path != null && !path.isBlank()) {
+                String trimmed = path.trim();
+                if (trimmed.length() > 200) {
+                    trimmed = trimmed.substring(0, 200);
+                }
+                String escaped = trimmed.toLowerCase()
+                        .replace("\\", "/")
+                        .replace("%", "\\%")
+                        .replace("_", "\\_");
+                predicates.add(cb.like(cb.lower(root.get("filePath")), "%" + escaped + "%", '\\'));
             }
             return cb.and(predicates.toArray(new Predicate[0]));
         };

@@ -277,7 +277,17 @@ public class ScanJobService {
         var pageData = allVisible
                 ? scanJobRepository.findAllWithDetails(pageable)
                 : scanJobRepository.findOwnedWithDetails(actor.getId(), pageable);
-        return PageResponse.from(pageData.map(job -> ScanJobResponse.from(job, List.of())));
+        return PageResponse.from(pageData.map(job -> {
+            if (ACTIVE_STATUSES.contains(job.getStatus())) {
+                List<ScanExecutionResponse> execs = executionRepository
+                        .findByScanJobIdOrderByCreatedAtAsc(job.getId())
+                        .stream()
+                        .map(ScanExecutionResponse::from)
+                        .toList();
+                return ScanJobResponse.from(job, execs);
+            }
+            return ScanJobResponse.from(job, List.of());
+        }));
     }
 
     @Transactional(readOnly = true)

@@ -14,16 +14,20 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { assetsApi } from '../api/assets';
 import { extractApiError } from '../api/client';
 import { findingsApi } from '../api/findings';
+import { projectsApi } from '../api/projects';
 import { remediationApi } from '../api/remediation';
 import { useAuth } from '../auth/AuthContext';
 import { FindingRemediationDrawer } from '../components/FindingRemediationDrawer';
 import { ErrorState, LoadingState } from '../components/StateViews';
 import type {
+  Asset,
   Finding,
   FindingSeverity,
   FindingStatus,
+  Project,
   RemediationPriority,
   RemediationTask,
   User,
@@ -84,11 +88,19 @@ export function FindingsPage() {
   const initialStatus = searchParams.get('status');
   const initialCategory = searchParams.get('category') ?? '';
   const initialRule = searchParams.get('rule') ?? '';
+  const initialProjectId = searchParams.get('projectId') ?? '';
+  const initialAssetId = searchParams.get('assetId') ?? '';
+  const initialPath = searchParams.get('path') ?? '';
   const initialMine = searchParams.get('assignedToMe') === 'true';
 
   const [findings, setFindings] = useState<Finding[]>([]);
   const [totalItems, setTotalItems] = useState(0);
   const [users, setUsers] = useState<User[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [assets, setAssets] = useState<(Asset & { projectName: string })[]>([]);
+  const [projectId, setProjectId] = useState<string>(initialProjectId);
+  const [assetId, setAssetId] = useState<string>(initialAssetId);
+  const [pathFilter, setPathFilter] = useState<string>(initialPath);
   const [severity, setSeverity] = useState<FindingSeverity | ''>(
     SEVERITIES.includes(initialSeverity as FindingSeverity) ? (initialSeverity as FindingSeverity) : '',
   );
@@ -122,20 +134,42 @@ export function FindingsPage() {
   }, [canMutateProjects]);
 
   useEffect(() => {
+    void projectsApi
+      .list('', 0, 100)
+      .then(async (projPage) => {
+        setProjects(projPage.items);
+        const lists = await Promise.all(
+          projPage.items.map(async (p) => {
+            const list = await assetsApi.listByProject(p.id).catch(() => []);
+            return list.map((a) => ({ ...a, projectName: p.name }));
+          }),
+        );
+        setAssets(lists.flat());
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     const next = new URLSearchParams();
+    if (projectId) next.set('projectId', projectId);
+    if (assetId) next.set('assetId', assetId);
+    if (pathFilter.trim()) next.set('path', pathFilter.trim());
     if (severity) next.set('severity', severity);
     if (status) next.set('status', status);
     if (category) next.set('category', category);
     if (rule.trim()) next.set('rule', rule.trim());
     if (ownershipChip === 'MINE') next.set('assignedToMe', 'true');
     setSearchParams(next, { replace: true });
-  }, [severity, status, category, rule, ownershipChip, setSearchParams]);
+  }, [projectId, assetId, pathFilter, severity, status, category, rule, ownershipChip, setSearchParams]);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const page = await findingsApi.list({
+        projectId: projectId || undefined,
+        assetId: assetId || undefined,
+        path: pathFilter.trim() || undefined,
         severity,
         status,
         category: category || undefined,
@@ -152,14 +186,14 @@ export function FindingsPage() {
     } finally {
       setLoading(false);
     }
-  }, [severity, status, category, rule, ownershipChip]);
+  }, [projectId, assetId, pathFilter, severity, status, category, rule, ownershipChip]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void load();
-    }, rule ? 200 : 0);
+    }, rule || pathFilter ? 200 : 0);
     return () => window.clearTimeout(timer);
-  }, [load, rule]);
+  }, [load, rule, pathFilter]);
 
   const groups = useMemo(() => {
     if (viewMode === 'LIST') return [];
@@ -289,8 +323,18 @@ export function FindingsPage() {
     }
   };
 
-  const hasFilters = Boolean(severity || status || category || rule.trim() || ownershipChip !== 'ALL');
+  const visibleAssets = useMemo(
+    () => (projectId ? assets.filter((a) => a.projectId === projectId) : assets),
+    [assets, projectId],
+  );
+
+  const hasFilters = Boolean(
+    projectId || assetId || pathFilter.trim() || severity || status || category || rule.trim() || ownershipChip !== 'ALL',
+  );
   const clearFilters = () => {
+    setProjectId('');
+    setAssetId('');
+    setPathFilter('');
     setSeverity('');
     setStatus('');
     setCategory('');
@@ -551,6 +595,44 @@ export function FindingsPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter by project"
+            value={projectId}
+            onChange={(e) => {
+              setProjectId(e.target.value);
+              setAssetId('');
+            }}
+            className="rounded-lg border border-slate-700 bg-surface px-2.5 py-1.5 text-xs text-white"
+          >
+            <option value="">All projects</option>
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by module or asset"
+            value={assetId}
+            onChange={(e) => setAssetId(e.target.value)}
+            className="rounded-lg border border-slate-700 bg-surface px-2.5 py-1.5 text-xs text-white"
+          >
+            <option value="">All modules / assets</option>
+            {visibleAssets.map((a) => (
+              <option key={a.id} value={a.id}>
+                {projectId ? a.name : `${a.projectName} / ${a.name}`}
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="search"
+            aria-label="Filter by module folder or file path"
+            value={pathFilter}
+            onChange={(e) => setPathFilter(e.target.value)}
+            placeholder="Folder / module path (e.g. cenOTCP)"
+            className="w-56 rounded-lg border border-slate-700 bg-surface px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
+          />
+
           <select
             aria-label="Filter by severity"
             value={severity}

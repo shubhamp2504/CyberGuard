@@ -5,6 +5,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { findingsApi } from '../api/findings';
 import { FindingsPage } from '../pages/FindingsPage';
 
+vi.mock('../api/projects', () => ({
+  projectsApi: {
+    list: vi.fn().mockResolvedValue({ items: [], page: 0, size: 100, totalItems: 0, totalPages: 0 }),
+  },
+}));
+
+vi.mock('../api/assets', () => ({
+  assetsApi: {
+    listByProject: vi.fn().mockResolvedValue([]),
+  },
+}));
+
 vi.mock('../api/findings', () => ({
   findingsApi: {
     list: vi.fn(),

@@ -6,6 +6,7 @@ import { extractApiError } from '../api/client';
 import { projectsApi } from '../api/projects';
 import { scansApi } from '../api/scans';
 import { useAuth } from '../auth/AuthContext';
+import { AnimatedProgressBar, computeScanProgress } from '../components/ScanProgressBar';
 import { ErrorState, LoadingState } from '../components/StateViews';
 import type { Asset, ScanJob, ScannerStatus, ScanStatus } from '../types';
 
@@ -53,6 +54,13 @@ export function ScansPage() {
 
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
+  const [uploadState, setUploadState] = useState<{
+    percent: number;
+    loadedMb: string;
+    totalMb: string;
+    speedMbps: string;
+    stage: 'uploading' | 'unpacking';
+  } | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -176,11 +184,36 @@ export function ScansPage() {
           setLaunchError('Please choose a .zip source archive to scan.');
           return;
         }
-        const created = await scansApi.uploadZipScan(selectedAssetId, zipFile, selectedMethods);
+        const startedAt = Date.now();
+        setUploadState({
+          percent: 0,
+          loadedMb: '0.0',
+          totalMb: (zipFile.size / (1024 * 1024)).toFixed(1),
+          speedMbps: '0.0',
+          stage: 'uploading',
+        });
+        const created = await scansApi.uploadZipScan(
+          selectedAssetId,
+          zipFile,
+          selectedMethods,
+          ({ loaded, total, percent }) => {
+            const elapsedSec = Math.max((Date.now() - startedAt) / 1000, 0.2);
+            const speed = loaded / (1024 * 1024) / elapsedSec;
+            setUploadState({
+              percent,
+              loadedMb: (loaded / (1024 * 1024)).toFixed(1),
+              totalMb: (total / (1024 * 1024)).toFixed(1),
+              speedMbps: speed.toFixed(1),
+              stage: percent >= 100 ? 'unpacking' : 'uploading',
+            });
+          }
+        );
         setZipFile(null);
+        setUploadState(null);
         navigate(`/scans/${created.id}`);
       }
     } catch (err) {
+      setUploadState(null);
       setLaunchError(extractApiError(err, 'Failed to launch scan.'));
     } finally {
       setLaunching(false);
@@ -381,7 +414,7 @@ export function ScansPage() {
               ) : (
                 <div>
                   <label htmlFor="scan-zip" className="mb-1 block text-xs font-medium text-slate-300">
-                    Source Archive (.zip, max 50 MB) *
+                    Source Archive (.zip, max 500 MB) *
                   </label>
                   <input
                     id="scan-zip"
@@ -390,6 +423,21 @@ export function ScansPage() {
                     onChange={(e) => setZipFile(e.target.files?.[0] ?? null)}
                     className="w-full rounded-lg border border-slate-700 bg-slatebg px-3 py-1.5 text-sm text-slate-200"
                   />
+                  {uploadState && (
+                    <div className="mt-3 rounded-lg border border-sky-800/60 bg-sky-950/25 p-3">
+                      <AnimatedProgressBar
+                        percent={uploadState.percent}
+                        label={
+                          uploadState.stage === 'unpacking'
+                            ? 'Upload complete — unpacking & starting isolated scanners...'
+                            : 'Uploading source archive...'
+                        }
+                        sublabel={`${uploadState.loadedMb} / ${uploadState.totalMb} MB · ${uploadState.speedMbps} MB/s`}
+                        tone={uploadState.stage === 'unpacking' ? 'emerald' : 'sky'}
+                        active
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -505,9 +553,27 @@ export function ScansPage() {
                     {scan.sourceLabel}
                   </td>
                   <td className="px-4 py-3">
-                    <span className={`rounded px-2 py-0.5 text-xs font-semibold ${statusBadge(scan.status)}`}>
-                      {scan.status}
-                    </span>
+                    <div className="min-w-[140px] space-y-1.5">
+                      <span className={`inline-flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-semibold ${statusBadge(scan.status)}`}>
+                        {(scan.status === 'QUEUED' || scan.status === 'RUNNING') && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-sky-300 cg-glow-pulse" aria-hidden="true" />
+                        )}
+                        {scan.status}
+                      </span>
+                      {(scan.status === 'QUEUED' || scan.status === 'RUNNING') && (() => {
+                        const prog = computeScanProgress(scan);
+                        return (
+                          <AnimatedProgressBar
+                            percent={prog.percent}
+                            sublabel={`${prog.completedTools}/${prog.expectedTools.length}`}
+                            label="Scanning"
+                            tone="sky"
+                            active
+                            compact
+                          />
+                        );
+                      })()}
+                    </div>
                   </td>
                   <td className="px-4 py-3 text-xs">
                     {scan.totalFindings} (C:{scan.criticalCount} H:{scan.highCount} M:{scan.mediumCount})
