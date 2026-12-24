@@ -15,6 +15,7 @@ const EndpointsPage = lazy(() => import('./pages/EndpointsPage').then((m) => ({ 
 const FindingsPage = lazy(() => import('./pages/FindingsPage').then((m) => ({ default: m.FindingsPage })));
 const ProjectDetailPage = lazy(() => import('./pages/ProjectDetailPage').then((m) => ({ default: m.ProjectDetailPage })));
 const ProjectsPage = lazy(() => import('./pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })));
+const ReleaseGatePage = lazy(() => import('./pages/ReleaseGatePage').then((m) => ({ default: m.ReleaseGatePage })));
 const RemediationPage = lazy(() => import('./pages/RemediationPage').then((m) => ({ default: m.RemediationPage })));
 const ReportsPage = lazy(() => import('./pages/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 const ScanDetailPage = lazy(() => import('./pages/ScanDetailPage').then((m) => ({ default: m.ScanDetailPage })));
@@ -45,6 +46,7 @@ export function App() {
               <Route path="/endpoints" element={<EndpointsPage />} />
               <Route path="/findings" element={<FindingsPage />} />
               <Route path="/remediation" element={<RemediationPage />} />
+              <Route path="/release-gate" element={<ReleaseGatePage />} />
               <Route path="/reports" element={<ReportsPage />} />
               <Route path="/threat-intel" element={<ThreatIntelPage />} />
               <Route path="/allowlist" element={<AllowlistPage />} />

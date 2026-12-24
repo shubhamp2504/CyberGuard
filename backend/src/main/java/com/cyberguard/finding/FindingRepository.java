@@ -26,6 +26,8 @@ public interface FindingRepository extends JpaRepository<Finding, UUID>, JpaSpec
 
     List<Finding> findByAssetId(UUID assetId);
 
+    List<Finding> findByProjectIdAndStatusIn(UUID projectId, Collection<FindingStatus> statuses);
+
     long countByStatusIn(Collection<FindingStatus> statuses);
 
     @Query("SELECT COUNT(f) FROM Finding f WHERE f.project.owner.id = :ownerId")

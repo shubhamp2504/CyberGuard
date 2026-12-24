@@ -590,3 +590,58 @@ export interface PatchPreviewResponse {
   combinedUnifiedDiff: string;
   items: PatchItemResult[];
 }
+
+export interface SonarCondition {
+  metricKey: string;
+  status: string;
+  actualValue: string;
+  comparator: string;
+  errorThreshold: string;
+}
+
+export interface SonarSnapshot {
+  id: string;
+  sonarProjectKey: string;
+  sonarBaseUrl: string;
+  dashboardUrl: string;
+  qualityGateStatus: string;
+  conditions: SonarCondition[];
+  bugs: number | null;
+  vulnerabilities: number | null;
+  securityHotspots: number | null;
+  codeSmells: number | null;
+  coverage: number | null;
+  duplicatedLinesDensity: number | null;
+  ncloc: number | null;
+  reliabilityRating: string | null;
+  securityRating: string | null;
+  sqaleRating: string | null;
+  measuresAvailable: boolean;
+  message: string | null;
+  syncedAt: string;
+}
+
+export interface GateCheck {
+  id: string;
+  category: string;
+  title: string;
+  status: 'PASS' | 'WARN' | 'FAIL';
+  actualValue: string;
+  threshold: string;
+  detail: string;
+  linkTo: string;
+}
+
+export interface ReleaseGateReport {
+  projectId: string;
+  projectName: string;
+  verdict: 'GO' | 'CONDITIONAL_GO' | 'NO_GO';
+  passCount: number;
+  warnCount: number;
+  failCount: number;
+  sonarDefaultBaseUrl: string;
+  sonarServerTokenConfigured: boolean;
+  sonarSnapshot: SonarSnapshot | null;
+  checks: GateCheck[];
+  evaluatedAt: string;
+}

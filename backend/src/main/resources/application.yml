@@ -97,6 +97,10 @@ cyberguard:
     rate-limit:
       max-per-window: ${CYBERGUARD_SCAN_RATE_MAX:20}
       window-seconds: 60
+  sonarqube:
+    base-url: ${CYBERGUARD_SONARQUBE_URL:http://127.0.0.1:9000}
+    token: ${CYBERGUARD_SONARQUBE_TOKEN:}
+    allow-localhost: ${CYBERGUARD_SONARQUBE_ALLOW_LOCALHOST:true}
 
 logging:
   level:

@@ -48,4 +48,11 @@ public interface EndpointEntryRepository extends JpaRepository<EndpointEntry, UU
 
     @Query("SELECT COUNT(e) FROM EndpointEntry e WHERE e.project.owner.id = :ownerId AND e.reviewFlags LIKE '%HDIV_EXEMPTION%'")
     long countOwnedHdivExemption(@Param("ownerId") UUID ownerId);
+
+    long countByProjectId(UUID projectId);
+
+    long countByProjectIdAndAuthStatus(UUID projectId, EndpointAuthStatus status);
+
+    @Query("SELECT COUNT(e) FROM EndpointEntry e WHERE e.project.id = :projectId AND e.reviewFlags LIKE '%BOLA_MANUAL_REVIEW%'")
+    long countBolaReviewByProjectId(@Param("projectId") UUID projectId);
 }

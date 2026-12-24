@@ -3,6 +3,7 @@ import {
   ClipboardList,
   FileText,
   FolderGit2,
+  Gauge,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -31,6 +32,7 @@ const workflowItems = [
   { to: '/endpoints', label: 'Endpoint Inventory', icon: RouteIcon, end: false },
   { to: '/findings', label: 'Findings', icon: ShieldAlert, end: false },
   { to: '/remediation', label: 'Remediation Board', icon: CheckSquare, end: false },
+  { to: '/release-gate', label: 'Release Gate', icon: Gauge, end: false },
   { to: '/reports', label: 'Reports & Export', icon: FileText, end: false },
 ];
 
