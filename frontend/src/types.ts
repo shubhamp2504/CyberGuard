@@ -544,3 +544,49 @@ export interface ScanReport {
   limitations: string[];
   findings: ReportFindingItem[];
 }
+
+export type PatchTier = 'AUTO_SAFE' | 'REVIEW_REQUIRED' | 'OPT_IN_SECRET' | 'BLOCKED';
+
+export interface AutoPatchEligibilityItem {
+  findingId: string;
+  ruleId: string;
+  severity: FindingSeverity;
+  filePath: string | null;
+  lineNumber: number | null;
+  tier: PatchTier;
+  suggestedEnvVar: string | null;
+  explanation: string;
+}
+
+export interface AutoPatchRequestPayload {
+  findingIds: string[];
+  confirmSecretExternalization: boolean;
+  secretEnvVarNames: Record<string, string>;
+  markInProgress: boolean;
+}
+
+export interface PatchItemResult {
+  findingId: string;
+  ruleId: string;
+  severity: FindingSeverity;
+  tier: PatchTier;
+  outcome: 'WILL_APPLY' | 'BLOCKED' | 'SKIPPED';
+  filePath: string | null;
+  lineNumber: number | null;
+  suggestedEnvVar: string | null;
+  commentAdded: string | null;
+  reason: string;
+  unifiedDiff: string | null;
+  secretRedacted: boolean;
+}
+
+export interface PatchPreviewResponse {
+  totalSelected: number;
+  applicableCount: number;
+  blockedCount: number;
+  skippedCount: number;
+  containsRedactedSecrets: boolean;
+  patchSha256: string;
+  combinedUnifiedDiff: string;
+  items: PatchItemResult[];
+}

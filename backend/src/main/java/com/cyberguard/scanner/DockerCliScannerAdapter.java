@@ -6,8 +6,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
@@ -102,7 +105,10 @@ public abstract class DockerCliScannerAdapter implements SourceScannerAdapter {
                     prereqError, System.currentTimeMillis() - start, List.of());
         }
 
-        List<String> command = buildDockerCommand(workspace.toAbsolutePath().normalize().toString(), image);
+        List<String> rawCommand = buildDockerCommand(workspace.toAbsolutePath().normalize().toString(), image);
+        String containerName = "cyberguard-" + toolName.toLowerCase(Locale.ROOT)
+                + "-" + UUID.randomUUID().toString().substring(0, 8);
+        List<String> command = injectContainerName(rawCommand, containerName);
         try {
             ProcessBuilder pb = new ProcessBuilder(command);
             pb.redirectErrorStream(false);
@@ -115,8 +121,28 @@ public abstract class DockerCliScannerAdapter implements SourceScannerAdapter {
             outReader.start();
             errReader.start();
 
-            boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
+            long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(timeoutSeconds);
+            boolean finished = false;
+            boolean cancelled = false;
+            while (System.nanoTime() < deadlineNanos) {
+                if (isCancelled.getAsBoolean()) {
+                    cancelled = true;
+                    break;
+                }
+                if (process.waitFor(1, TimeUnit.SECONDS)) {
+                    finished = true;
+                    break;
+                }
+            }
+            if (cancelled) {
+                forceRemoveContainer(containerName);
+                process.destroyForcibly();
+                return new ScannerExecutionResult(toolName, image, ExecutionStatus.CANCELLED,
+                        "Scan cancelled during execution.",
+                        System.currentTimeMillis() - start, List.of());
+            }
             if (!finished) {
+                forceRemoveContainer(containerName);
                 process.destroyForcibly();
                 return new ScannerExecutionResult(toolName, image, ExecutionStatus.FAILED,
                         "Scanner timed out after " + timeoutSeconds + "s.",
@@ -181,6 +207,31 @@ public abstract class DockerCliScannerAdapter implements SourceScannerAdapter {
             return finished && process.exitValue() == 0;
         } catch (Exception ex) {
             return false;
+        }
+    }
+
+    private List<String> injectContainerName(List<String> cmd, String containerName) {
+        if (cmd.size() >= 2 && "docker".equals(cmd.get(0)) && "run".equals(cmd.get(1)) && !cmd.contains("--name")) {
+            List<String> updated = new ArrayList<>(cmd.size() + 2);
+            updated.add(cmd.get(0));
+            updated.add(cmd.get(1));
+            updated.add("--name");
+            updated.add(containerName);
+            updated.addAll(cmd.subList(2, cmd.size()));
+            return updated;
+        }
+        return cmd;
+    }
+
+    private void forceRemoveContainer(String containerName) {
+        try {
+            Process rm = new ProcessBuilder("docker", "rm", "-f", containerName)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            rm.waitFor(10, TimeUnit.SECONDS);
+        } catch (Exception ignored) {
+            // Best-effort cleanup.
         }
     }
 

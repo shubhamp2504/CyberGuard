@@ -89,6 +89,7 @@ cyberguard:
       zap: ${CYBERGUARD_ZAP_IMAGE:ghcr.io/zaproxy/zaproxy:2.15.0}
     trivy-cache-volume: ${CYBERGUARD_TRIVY_CACHE_VOLUME:cyberguard-trivy-cache}
     semgrep-rules-file: ${CYBERGUARD_SEMGREP_RULES_FILE:scanners/semgrep/cyberguard-rules.yml}
+    semgrep-timeout-seconds: ${CYBERGUARD_SEMGREP_TIMEOUT_SECONDS:600}
     max-findings-per-rule: ${CYBERGUARD_MAX_FINDINGS_PER_RULE:500}
   retention:
     audit-days: ${CYBERGUARD_RETENTION_AUDIT_DAYS:180}

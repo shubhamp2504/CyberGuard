@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   UserCheck,
   Users,
+  Wrench,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -20,6 +21,7 @@ import { findingsApi } from '../api/findings';
 import { projectsApi } from '../api/projects';
 import { remediationApi } from '../api/remediation';
 import { useAuth } from '../auth/AuthContext';
+import { AutoPatchModal } from '../components/AutoPatchModal';
 import { FindingRemediationDrawer } from '../components/FindingRemediationDrawer';
 import { ErrorState, LoadingState } from '../components/StateViews';
 import type {
@@ -120,6 +122,7 @@ export function FindingsPage() {
   const [bulkStatus, setBulkStatus] = useState<FindingStatus>('FALSE_POSITIVE');
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkNotice, setBulkNotice] = useState<{ text: string; ok: boolean } | null>(null);
+  const [patchModalOpen, setPatchModalOpen] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -789,6 +792,18 @@ export function FindingsPage() {
               >
                 Apply Status
               </button>
+
+              <span className="mx-1 text-slate-600">|</span>
+
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => setPatchModalOpen(true)}
+                className="inline-flex items-center gap-1 rounded border border-amber-500/60 bg-amber-500/15 px-3 py-1 font-semibold text-amber-200 hover:bg-amber-500/25 disabled:opacity-50"
+              >
+                <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+                Fix Patch ({selectedIds.size})
+              </button>
             </div>
           )}
         </div>
@@ -857,6 +872,17 @@ export function FindingsPage() {
             );
           })}
         </div>
+      )}
+
+      {patchModalOpen && (
+        <AutoPatchModal
+          findingIds={Array.from(selectedIds)}
+          onClose={() => setPatchModalOpen(false)}
+          onApplied={(msg) => {
+            setBulkNotice({ text: msg, ok: true });
+            void load();
+          }}
+        />
       )}
     </div>
   );
