@@ -2,6 +2,7 @@ package com.cyberguard.remediation;
 
 import com.cyberguard.auth.AuthService;
 import com.cyberguard.user.UserAccount;
+import com.cyberguard.user.UserResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -29,6 +31,12 @@ public class RemediationController {
     public RemediationController(RemediationService service, AuthService authService) {
         this.service = service;
         this.authService = authService;
+    }
+
+    @GetMapping("/users/assignable")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_ANALYST', 'DEVELOPER')")
+    public List<UserResponse> assignableUsers() {
+        return service.assignableUsers();
     }
 
     @GetMapping("/findings/{findingId}/comments")
@@ -64,8 +72,20 @@ public class RemediationController {
         return service.upsertTask(findingId, request, actor, httpRequest.getRemoteAddr());
     }
 
+    @PostMapping("/remediation/bulk-assign")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_ANALYST', 'DEVELOPER')")
+    public BulkAssignResponse bulkAssign(@Valid @RequestBody BulkAssignRequest request,
+                                         Authentication authentication,
+                                         HttpServletRequest httpRequest) {
+        UserAccount actor = authService.getCurrentUser(authentication);
+        return service.bulkAssign(request, actor, httpRequest.getRemoteAddr());
+    }
+
     @GetMapping("/remediation/board")
-    public List<RemediationTaskResponse> board(Authentication authentication) {
-        return service.board(authService.getCurrentUser(authentication));
+    public List<RemediationTaskResponse> board(
+            @RequestParam(defaultValue = "false") boolean assignedToMe,
+            Authentication authentication
+    ) {
+        return service.board(authService.getCurrentUser(authentication), assignedToMe);
     }
 }

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -38,19 +39,31 @@ public class FindingController {
             @RequestParam(required = false) FindingStatus status,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String toolName,
+            @RequestParam(required = false) String rule,
+            @RequestParam(required = false) Boolean assignedToMe,
+            @RequestParam(required = false) Boolean unassignedOnly,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "25") int size,
             Authentication authentication
     ) {
         UserAccount actor = authService.getCurrentUser(authentication);
         return findingService.list(actor, projectId, assetId, scanJobId, severity, status,
-                category, toolName, page, size);
+                category, toolName, rule, assignedToMe, unassignedOnly, page, size);
     }
 
     @GetMapping("/{findingId}")
     public FindingResponse get(@PathVariable UUID findingId, Authentication authentication) {
         UserAccount actor = authService.getCurrentUser(authentication);
         return findingService.get(findingId, actor);
+    }
+
+    @PatchMapping("/bulk-status")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_ANALYST', 'DEVELOPER')")
+    public Map<String, Object> bulkUpdateStatus(@Valid @RequestBody BulkFindingStatusRequest request,
+                                                Authentication authentication,
+                                                HttpServletRequest httpRequest) {
+        UserAccount actor = authService.getCurrentUser(authentication);
+        return findingService.bulkUpdateStatus(request, actor, httpRequest.getRemoteAddr());
     }
 
     @PatchMapping("/{findingId}")

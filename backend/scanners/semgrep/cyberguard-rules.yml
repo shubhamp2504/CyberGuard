@@ -1,0 +1,132 @@
+rules:
+  - id: cg-java-sql-string-concat
+    languages: [java]
+    severity: ERROR
+    message: Potential SQL injection via string concatenation in database query. Use parameterized PreparedStatement or NamedParameterJdbcTemplate.
+    metadata:
+      category: security
+      cwe: "CWE-89"
+      owasp: "A03:2021"
+    pattern-either:
+      - pattern: $STMT.executeQuery($A + $B)
+      - pattern: $STMT.executeUpdate($A + $B)
+      - pattern: $STMT.execute($A + $B)
+      - pattern: $JDBC.query($A + $B, ...)
+      - pattern: $JDBC.queryForObject($A + $B, ...)
+      - pattern: $JDBC.update($A + $B, ...)
+      - pattern: $EM.createQuery($A + $B)
+      - pattern: $EM.createNativeQuery($A + $B)
+
+  - id: cg-java-command-injection
+    languages: [java]
+    severity: ERROR
+    message: Potential OS command injection via dynamic command execution. Use fixed argument arrays and strict allowlists.
+    metadata:
+      category: security
+      cwe: "CWE-78"
+      owasp: "A03:2021"
+    pattern-either:
+      - pattern: Runtime.getRuntime().exec($CMD + $ARG)
+      - pattern: Runtime.getRuntime().exec(new String[]{..., $VAR, ...})
+      - pattern: new ProcessBuilder("sh", "-c", $VAR)
+      - pattern: new ProcessBuilder("cmd", "/c", $VAR)
+      - pattern: new ProcessBuilder("cmd.exe", "/c", $VAR)
+
+  - id: cg-java-unsafe-deserialization
+    languages: [java]
+    severity: ERROR
+    message: Unsafe Java native deserialization (ObjectInputStream.readObject). Prefer JSON/DTO parsing or enforce ObjectInputFilter allowlists.
+    metadata:
+      category: security
+      cwe: "CWE-502"
+      owasp: "A08:2021"
+    pattern: new ObjectInputStream($IN).readObject()
+
+  - id: cg-java-weak-hash
+    languages: [java]
+    severity: WARNING
+    message: Weak cryptographic hash algorithm (MD5 or SHA-1). Use SHA-256+ for integrity or bcrypt/Argon2 for passwords.
+    metadata:
+      category: security
+      cwe: "CWE-327"
+      owasp: "A02:2021"
+    pattern-either:
+      - pattern: MessageDigest.getInstance("MD5")
+      - pattern: MessageDigest.getInstance("SHA-1")
+      - pattern: MessageDigest.getInstance("SHA1")
+
+  - id: cg-java-weak-cipher
+    languages: [java]
+    severity: ERROR
+    message: Weak cipher or insecure ECB mode detected. Use AES/GCM/NoPadding with random IV.
+    metadata:
+      category: security
+      cwe: "CWE-327"
+      owasp: "A02:2021"
+    pattern-either:
+      - pattern: Cipher.getInstance("DES")
+      - pattern: Cipher.getInstance("DES/...")
+      - pattern: Cipher.getInstance("AES")
+      - pattern: Cipher.getInstance("AES/ECB/...")
+      - pattern: Cipher.getInstance("RC4")
+
+  - id: cg-java-xxe-factory
+    languages: [java]
+    severity: WARNING
+    message: XML parser factory instantiated — verify external entities and DTD processing are explicitly disabled (FEATURE_SECURE_PROCESSING / disallow-doctype-decl).
+    metadata:
+      category: security
+      cwe: "CWE-611"
+      owasp: "A05:2021"
+    pattern-either:
+      - pattern: DocumentBuilderFactory.newInstance()
+      - pattern: SAXParserFactory.newInstance()
+      - pattern: XMLInputFactory.newInstance()
+
+  - id: cg-java-trust-all-tls
+    languages: [java]
+    severity: ERROR
+    message: Disabled TLS hostname verification detected. Never trust arbitrary certificates in production.
+    metadata:
+      category: security
+      cwe: "CWE-295"
+      owasp: "A07:2021"
+    pattern: $CONN.setHostnameVerifier((..., ...) -> true)
+
+  - id: cg-spring-permissive-cors
+    languages: [java]
+    severity: WARNING
+    message: Overly permissive wildcard CORS (@CrossOrigin("*")). Restrict origins explicitly.
+    metadata:
+      category: security
+      cwe: "CWE-942"
+      owasp: "A05:2021"
+    pattern-either:
+      - pattern: '@CrossOrigin(origins = "*")'
+      - pattern: '@CrossOrigin("*")'
+
+  - id: cg-js-dom-xss
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Potential DOM XSS sink. Prefer textContent or sanitize HTML with DOMPurify before rendering.
+    metadata:
+      category: security
+      cwe: "CWE-79"
+      owasp: "A03:2021"
+    pattern-either:
+      - pattern: $EL.innerHTML = $VAL
+      - pattern: $EL.outerHTML = $VAL
+      - pattern: document.write($VAL)
+      - pattern: document.writeln($VAL)
+      - pattern: eval($VAL)
+      - pattern: new Function(...)
+
+  - id: cg-webxml-insecure-cookie
+    languages: [xml]
+    severity: ERROR
+    message: Session cookie explicitly configured with secure=false. Enable <secure>true</secure> for HTTPS environments.
+    metadata:
+      category: security
+      cwe: "CWE-614"
+      owasp: "A05:2021"
+    pattern: <secure>false</secure>

@@ -44,6 +44,24 @@ public class ScanController {
         return scanJobService.scannerStatuses();
     }
 
+    @GetMapping("/git/branches")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_ANALYST', 'DEVELOPER')")
+    public List<String> listGitBranches(@RequestParam("repoUrl") String repoUrl) {
+        return scanJobService.listGitBranches(repoUrl);
+    }
+
+    @PostMapping("/assets/{assetId}/scans/git")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_ANALYST', 'DEVELOPER')")
+    public ScanJobResponse gitBranchScan(@PathVariable UUID assetId,
+                                         @Valid @RequestBody GitScanRequest request,
+                                         Authentication authentication,
+                                         HttpServletRequest httpRequest) {
+        UserAccount actor = authService.getCurrentUser(authentication);
+        scanRateLimiter.checkAndRecord("scan:" + actor.getId());
+        return scanJobService.launchGitScan(assetId, request, actor, httpRequest.getRemoteAddr());
+    }
+
     @PostMapping("/assets/{assetId}/scans/upload")
     @ResponseStatus(HttpStatus.ACCEPTED)
     @PreAuthorize("hasAnyRole('ADMIN', 'SECURITY_ANALYST', 'DEVELOPER')")

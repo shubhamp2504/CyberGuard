@@ -1,6 +1,9 @@
 package com.cyberguard.finding;
 
+import com.cyberguard.remediation.RemediationTask;
+
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 public record FindingResponse(
@@ -26,9 +29,17 @@ public record FindingResponse(
         String referenceUrl,
         Instant firstSeenAt,
         Instant lastSeenAt,
-        Instant updatedAt
+        Instant updatedAt,
+        FindingGuidanceCatalog.FindingGuidance guidance,
+        String assigneeEmail,
+        String assignedPriority,
+        LocalDate assignedDueDate
 ) {
     public static FindingResponse from(Finding f) {
+        return from(f, null);
+    }
+
+    public static FindingResponse from(Finding f, RemediationTask task) {
         return new FindingResponse(
                 f.getId(),
                 f.getProject().getId(),
@@ -52,7 +63,11 @@ public record FindingResponse(
                 f.getReferenceUrl(),
                 f.getFirstSeenAt(),
                 f.getLastSeenAt(),
-                f.getUpdatedAt()
+                f.getUpdatedAt(),
+                FindingGuidanceCatalog.resolve(f),
+                task != null ? task.getAssigneeEmail() : null,
+                task != null && task.getPriority() != null ? task.getPriority().name() : null,
+                task != null ? task.getDueDate() : null
         );
     }
 }

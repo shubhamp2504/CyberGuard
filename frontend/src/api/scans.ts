@@ -17,6 +17,19 @@ export const scansApi = {
     return res.data;
   },
 
+  async listGitBranches(repoUrl: string): Promise<string[]> {
+    const res = await api.get<string[]>('/api/v1/git/branches', { params: { repoUrl } });
+    return res.data;
+  },
+
+  async launchGitScan(
+    assetId: string,
+    payload: { repoUrl: string; branch: string; methods: string[] }
+  ): Promise<ScanJob> {
+    const res = await api.post<ScanJob>(`/api/v1/assets/${assetId}/scans/git`, payload);
+    return res.data;
+  },
+
   async uploadZipScan(assetId: string, file: File, methods: string[]): Promise<ScanJob> {
     const form = new FormData();
     form.append('file', file);

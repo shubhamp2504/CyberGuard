@@ -12,16 +12,25 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
 
 @Component
 public class OwaspZapPassiveAdapter {
 
     public static final String TOOL_NAME = "OWASP_ZAP_PASSIVE";
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final long TIMEOUT_SECONDS = 180;
 
     private final String zapImage;
 
@@ -40,7 +49,7 @@ public class OwaspZapPassiveAdapter {
                 present,
                 zapImage,
                 present
-                        ? "Isolated OWASP ZAP Docker image available locally."
+                        ? "Isolated OWASP ZAP passive baseline container ready (SSRF-guarded prior to launch; active scan disabled)."
                         : "Docker image not pulled locally yet (run: docker pull " + zapImage + "). Step will be marked SKIPPED."
         );
     }
@@ -56,9 +65,66 @@ public class OwaspZapPassiveAdapter {
                     "OWASP ZAP image not available locally (" + zapImage + "). No fake findings generated.",
                     System.currentTimeMillis() - start, List.of());
         }
-        return new ScannerExecutionResult(TOOL_NAME, zapImage, ExecutionStatus.SKIPPED,
-                "ZAP passive container runner requires an isolated egress network policy (Phase 7). Parser contract is ready.",
-                System.currentTimeMillis() - start, List.of());
+
+        Path reportDir = null;
+        try {
+            reportDir = Files.createTempDirectory("cyberguard-zap-");
+            Path reportFile = reportDir.resolve("zap-report.json");
+
+            List<String> command = List.of(
+                    "docker", "run", "--rm",
+                    "--memory", "1g",
+                    "--cpus", "2",
+                    "-v", reportDir.toAbsolutePath().normalize() + ":/zap/wrk:rw",
+                    zapImage,
+                    "zap-baseline.py",
+                    "-t", targetUrl,
+                    "-J", "zap-report.json",
+                    "-I",
+                    "-m", "1",
+                    "-T", "2"
+            );
+
+            Process process = new ProcessBuilder(command).redirectErrorStream(false).start();
+            ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+            Thread outDrain = new Thread(() -> discard(process.getInputStream()));
+            Thread errDrain = new Thread(() -> drainBounded(process.getErrorStream(), stderr, 256 * 1024));
+            outDrain.start();
+            errDrain.start();
+
+            boolean finished = process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                return new ScannerExecutionResult(TOOL_NAME, zapImage, ExecutionStatus.FAILED,
+                        "OWASP ZAP passive baseline timed out after " + TIMEOUT_SECONDS + "s.",
+                        System.currentTimeMillis() - start, List.of());
+            }
+            outDrain.join(2000);
+            errDrain.join(2000);
+
+            if (!Files.isRegularFile(reportFile)) {
+                String safeErr = SecretRedactor.redactText(stderr.toString(StandardCharsets.UTF_8).trim());
+                if (safeErr.length() > 350) safeErr = safeErr.substring(0, 350) + "...";
+                return new ScannerExecutionResult(TOOL_NAME, zapImage, ExecutionStatus.FAILED,
+                        "OWASP ZAP did not produce a JSON report (exit=" + process.exitValue() + ")"
+                                + (safeErr.isBlank() ? "." : ": " + safeErr),
+                        System.currentTimeMillis() - start, List.of());
+            }
+
+            String json = Files.readString(reportFile, StandardCharsets.UTF_8);
+            List<NormalizedFinding> findings = parseZapJson(json);
+            return new ScannerExecutionResult(TOOL_NAME, zapImage, ExecutionStatus.COMPLETED,
+                    "Completed passive baseline via isolated ZAP container; findings=" + findings.size(),
+                    System.currentTimeMillis() - start, findings);
+        } catch (Exception ex) {
+            return new ScannerExecutionResult(TOOL_NAME, zapImage, ExecutionStatus.FAILED,
+                    "OWASP ZAP passive container failed: " + SecretRedactor.redactText(String.valueOf(ex.getMessage())),
+                    System.currentTimeMillis() - start, List.of());
+        } finally {
+            if (reportDir != null) {
+                deleteRecursively(reportDir);
+            }
+        }
     }
 
     public static List<NormalizedFinding> parseZapJson(String json) {
@@ -130,6 +196,48 @@ public class OwaspZapPassiveAdapter {
             return p.waitFor(5, TimeUnit.SECONDS) && p.exitValue() == 0;
         } catch (Exception ex) {
             return false;
+        }
+    }
+
+    private static void discard(InputStream in) {
+        try {
+            byte[] buf = new byte[4096];
+            while (in.read(buf) != -1) {
+                // discard
+            }
+        } catch (IOException ignored) {
+            // stream closed
+        }
+    }
+
+    private static void drainBounded(InputStream in, ByteArrayOutputStream out, int maxBytes) {
+        try {
+            byte[] buf = new byte[4096];
+            int total = 0;
+            int read;
+            while ((read = in.read(buf)) != -1) {
+                if (total < maxBytes) {
+                    int allowed = Math.min(read, maxBytes - total);
+                    out.write(buf, 0, allowed);
+                    total += allowed;
+                }
+            }
+        } catch (IOException ignored) {
+            // stream closed
+        }
+    }
+
+    private static void deleteRecursively(Path dir) {
+        try (Stream<Path> walk = Files.walk(dir)) {
+            walk.sorted(Comparator.reverseOrder()).forEach(path -> {
+                try {
+                    Files.deleteIfExists(path);
+                } catch (IOException ignored) {
+                    // best-effort temp cleanup
+                }
+            });
+        } catch (IOException ignored) {
+            // best-effort temp cleanup
         }
     }
 }

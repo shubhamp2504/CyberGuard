@@ -25,6 +25,15 @@ public interface EndpointEntryRepository extends JpaRepository<EndpointEntry, UU
     @Query("SELECT COUNT(e) FROM EndpointEntry e WHERE e.reviewFlags LIKE '%BOLA_MANUAL_REVIEW%'")
     long countBolaReview();
 
+    @Query("SELECT COUNT(e) FROM EndpointEntry e WHERE e.authStatus IN (com.cyberguard.endpoint.EndpointAuthStatus.MISSING, com.cyberguard.endpoint.EndpointAuthStatus.ANON_OR_PUBLIC) OR e.reviewFlags LIKE '%BOLA_MANUAL_REVIEW%'")
+    long countAccessReview();
+
+    @Query("SELECT COUNT(e) FROM EndpointEntry e WHERE e.project.owner.id = :ownerId AND (e.authStatus IN (com.cyberguard.endpoint.EndpointAuthStatus.MISSING, com.cyberguard.endpoint.EndpointAuthStatus.ANON_OR_PUBLIC) OR e.reviewFlags LIKE '%BOLA_MANUAL_REVIEW%')")
+    long countOwnedAccessReview(@Param("ownerId") UUID ownerId);
+
+    @Query("SELECT COUNT(e) FROM EndpointEntry e WHERE e.reviewFlags LIKE '%HDIV_EXEMPTION%'")
+    long countHdivExemption();
+
     @Query("SELECT COUNT(e) FROM EndpointEntry e WHERE e.project.owner.id = :ownerId")
     long countOwned(@Param("ownerId") UUID ownerId);
 
@@ -36,4 +45,7 @@ public interface EndpointEntryRepository extends JpaRepository<EndpointEntry, UU
 
     @Query("SELECT COUNT(e) FROM EndpointEntry e WHERE e.project.owner.id = :ownerId AND e.reviewFlags LIKE '%BOLA_MANUAL_REVIEW%'")
     long countOwnedBolaReview(@Param("ownerId") UUID ownerId);
+
+    @Query("SELECT COUNT(e) FROM EndpointEntry e WHERE e.project.owner.id = :ownerId AND e.reviewFlags LIKE '%HDIV_EXEMPTION%'")
+    long countOwnedHdivExemption(@Param("ownerId") UUID ownerId);
 }

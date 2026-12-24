@@ -22,6 +22,9 @@ public interface AssetRepository extends JpaRepository<Asset, UUID> {
 
     long countByAuthorisationStatus(AuthorisationStatus status);
 
+    @Query("SELECT COUNT(a) FROM Asset a WHERE a.project.owner.id = :ownerId")
+    long countByProjectOwnerId(@Param("ownerId") UUID ownerId);
+
     @Query("SELECT COUNT(a) FROM Asset a WHERE a.project.owner.id = :ownerId AND a.authorisationStatus = :status")
     long countByProjectOwnerIdAndAuthorisationStatus(@Param("ownerId") UUID ownerId,
                                                      @Param("status") AuthorisationStatus status);

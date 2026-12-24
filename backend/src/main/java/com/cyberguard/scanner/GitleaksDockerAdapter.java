@@ -28,11 +28,13 @@ public class GitleaksDockerAdapter extends DockerCliScannerAdapter {
                 "docker", "run", "--rm",
                 "--network", "none",
                 "--read-only",
+                "--tmpfs", "/tmp",
                 "--memory", "512m",
                 "--cpus", "1",
                 "-v", hostWorkspacePath + ":/src:ro",
                 pinnedImage,
-                "detect", "--source=/src", "--no-git", "--report-format=json", "--report-path=-", "--exit-code=0"
+                "detect", "--source=/src", "--no-git", "--no-banner",
+                "--report-format=json", "--report-path=/dev/stdout", "--exit-code=0"
         );
     }
 }

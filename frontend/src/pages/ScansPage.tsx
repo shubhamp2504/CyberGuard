@@ -1,4 +1,4 @@
-import { Play, RefreshCw, ScanSearch, Upload, XCircle } from 'lucide-react';
+import { GitBranch, Play, RefreshCw, ScanSearch, Upload, XCircle } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { assetsApi } from '../api/assets';
@@ -10,6 +10,8 @@ import { ErrorState, LoadingState } from '../components/StateViews';
 import type { Asset, ScanJob, ScannerStatus, ScanStatus } from '../types';
 
 const SOURCE_METHODS = ['SAST', 'SECRETS', 'SCA', 'SBOM'];
+
+type AssetWithProject = Asset & { projectName: string; repositoryReference: string | null };
 
 function statusBadge(status: ScanStatus): string {
   switch (status) {
@@ -33,15 +35,22 @@ export function ScansPage() {
 
   const [scanners, setScanners] = useState<ScannerStatus[]>([]);
   const [scans, setScans] = useState<ScanJob[]>([]);
-  const [assets, setAssets] = useState<(Asset & { projectName: string })[]>([]);
-  const [webAssets, setWebAssets] = useState<(Asset & { projectName: string })[]>([]);
+  const [assets, setAssets] = useState<AssetWithProject[]>([]);
+  const [webAssets, setWebAssets] = useState<AssetWithProject[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [sourceMode, setSourceMode] = useState<'GIT' | 'ZIP'>('GIT');
   const [selectedAssetId, setSelectedAssetId] = useState('');
   const [selectedWebAssetId, setSelectedWebAssetId] = useState('');
   const [selectedMethods, setSelectedMethods] = useState<string[]>(['SAST', 'SECRETS', 'SCA']);
   const [zipFile, setZipFile] = useState<File | null>(null);
+
+  const [repoUrl, setRepoUrl] = useState('');
+  const [branches, setBranches] = useState<string[]>([]);
+  const [selectedBranch, setSelectedBranch] = useState('');
+  const [loadingBranches, setLoadingBranches] = useState(false);
+
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [launching, setLaunching] = useState(false);
 
@@ -59,7 +68,11 @@ export function ScansPage() {
       const assetLists = await Promise.all(
         projPage.items.map(async (p) => {
           const list = await assetsApi.listByProject(p.id);
-          return list.map((a) => ({ ...a, projectName: p.name }));
+          return list.map((a) => ({
+            ...a,
+            projectName: p.name,
+            repositoryReference: p.repositoryReference,
+          }));
         })
       );
       const allAssets = assetLists.flat();
@@ -67,7 +80,14 @@ export function ScansPage() {
       const webOnly = allAssets.filter((a) => a.assetType === 'WEBSITE' || a.assetType === 'API');
       setAssets(sourceOnly);
       setWebAssets(webOnly);
-      setSelectedAssetId((prev) => prev || sourceOnly.find((a) => a.authorisationStatus === 'AUTHORISED')?.id || '');
+      setSelectedAssetId((prev) => {
+        const nextId = prev || sourceOnly.find((a) => a.authorisationStatus === 'AUTHORISED')?.id || '';
+        const chosen = sourceOnly.find((a) => a.id === nextId);
+        if (chosen?.repositoryReference && !prev) {
+          setRepoUrl(chosen.repositoryReference);
+        }
+        return nextId;
+      });
       setSelectedWebAssetId((prev) => prev || webOnly.find((a) => a.authorisationStatus === 'AUTHORISED')?.id || '');
     } catch (err) {
       setError(extractApiError(err, 'Unable to load scan center.'));
@@ -87,6 +107,42 @@ export function ScansPage() {
     return () => window.clearInterval(timer);
   }, [scans, load]);
 
+  const handleSelectAsset = (id: string) => {
+    setSelectedAssetId(id);
+    const chosen = assets.find((a) => a.id === id);
+    if (chosen?.repositoryReference) {
+      setRepoUrl(chosen.repositoryReference);
+      setBranches([]);
+      setSelectedBranch('');
+    }
+  };
+
+  const handleLoadBranches = async () => {
+    setLaunchError(null);
+    if (!repoUrl.trim()) {
+      setLaunchError('Enter an HTTPS Git repository URL first.');
+      return;
+    }
+    setLoadingBranches(true);
+    try {
+      const list = await scansApi.listGitBranches(repoUrl.trim());
+      setBranches(list);
+      if (list.length === 0) {
+        setSelectedBranch('');
+        setLaunchError('No branches returned for this repository.');
+      } else {
+        const preferred = list.find((b) => b === 'main' || b === 'master') ?? list[0];
+        setSelectedBranch(preferred);
+      }
+    } catch (err) {
+      setBranches([]);
+      setSelectedBranch('');
+      setLaunchError(extractApiError(err, 'Unable to load Git branches.'));
+    } finally {
+      setLoadingBranches(false);
+    }
+  };
+
   const toggleMethod = (m: string) => {
     setSelectedMethods((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m]));
   };
@@ -98,15 +154,32 @@ export function ScansPage() {
       setLaunchError('Please select an authorised source/module asset.');
       return;
     }
-    if (!zipFile) {
-      setLaunchError('Please choose a .zip source archive to scan.');
-      return;
-    }
     setLaunching(true);
     try {
-      const created = await scansApi.uploadZipScan(selectedAssetId, zipFile, selectedMethods);
-      setZipFile(null);
-      navigate(`/scans/${created.id}`);
+      if (sourceMode === 'GIT') {
+        if (!repoUrl.trim()) {
+          setLaunchError('Enter an HTTPS Git repository URL.');
+          return;
+        }
+        if (!selectedBranch.trim()) {
+          setLaunchError('Load branches and select a branch to scan.');
+          return;
+        }
+        const created = await scansApi.launchGitScan(selectedAssetId, {
+          repoUrl: repoUrl.trim(),
+          branch: selectedBranch.trim(),
+          methods: selectedMethods,
+        });
+        navigate(`/scans/${created.id}`);
+      } else {
+        if (!zipFile) {
+          setLaunchError('Please choose a .zip source archive to scan.');
+          return;
+        }
+        const created = await scansApi.uploadZipScan(selectedAssetId, zipFile, selectedMethods);
+        setZipFile(null);
+        navigate(`/scans/${created.id}`);
+      }
     } catch (err) {
       setLaunchError(extractApiError(err, 'Failed to launch scan.'));
     } finally {
@@ -149,11 +222,11 @@ export function ScansPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold text-white">
-            <ScanSearch className="h-6 w-6 text-sky-400" />
-            Source, Secrets & SCA Scans
+            <ScanSearch className="h-6 w-6 text-sky-400" aria-hidden="true" />
+            Source, Secrets, SCA &amp; Web Scans
           </h1>
           <p className="mt-1 text-sm text-slate-400">
-            Upload a ZIP archive of an authorised repository or module. Untrusted code is never executed;
+            Scan any branch directly from an HTTPS Git repository or upload a `.zip` archive. Untrusted code is never executed;
             discovered secrets are redacted before storage.
           </p>
         </div>
@@ -162,12 +235,12 @@ export function ScansPage() {
           onClick={() => void load()}
           className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-surface px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-800"
         >
-          <RefreshCw className="h-3.5 w-3.5" />
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Refresh
         </button>
       </div>
 
-      <section className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+      <section className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
         {scanners.map((sc) => (
           <div key={sc.toolName} className="rounded-xl border border-slate-800 bg-surface p-4">
             <div className="flex items-center justify-between gap-2">
@@ -187,123 +260,212 @@ export function ScansPage() {
 
       {canMutateProjects && (
         <div className="grid gap-4 lg:grid-cols-2">
-        <form
-          onSubmit={(e) => void handleLaunch(e)}
-          className="space-y-4 rounded-xl border border-slate-800 bg-surface p-6"
-        >
-          <h2 className="flex items-center gap-2 text-base font-semibold text-white">
-            <Upload className="h-4 w-4 text-sky-400" />
-            Launch Source Archive Scan
-          </h2>
-          {launchError && (
-            <div role="alert" className="rounded-lg border border-rose-800/70 bg-rose-950/40 px-3 py-2 text-sm text-rose-200">
-              {launchError}
-            </div>
-          )}
-          <div className="grid gap-4">
-            <div>
-              <label htmlFor="scan-asset" className="mb-1 block text-xs font-medium text-slate-300">
-                Target Asset *
-              </label>
-              <select
-                id="scan-asset"
-                value={selectedAssetId}
-                onChange={(e) => setSelectedAssetId(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slatebg px-3 py-2 text-sm text-white"
-              >
-                <option value="">Select a source/module asset...</option>
-                {assets.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.projectName} / {a.name} ({a.authorisationStatus})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="scan-zip" className="mb-1 block text-xs font-medium text-slate-300">
-                Source Archive (.zip, max 50 MB) *
-              </label>
-              <input
-                id="scan-zip"
-                type="file"
-                accept=".zip"
-                onChange={(e) => setZipFile(e.target.files?.[0] ?? null)}
-                className="w-full rounded-lg border border-slate-700 bg-slatebg px-3 py-1.5 text-sm text-slate-200"
-              />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-2">
-              {SOURCE_METHODS.map((m) => (
+          <form
+            onSubmit={(e) => void handleLaunch(e)}
+            className="space-y-4 rounded-xl border border-slate-800 bg-surface p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+                {sourceMode === 'GIT' ? (
+                  <GitBranch className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                ) : (
+                  <Upload className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                )}
+                Launch Source Scan
+              </h2>
+              <div className="inline-flex rounded-lg border border-slate-700 bg-slatebg p-0.5 text-xs">
                 <button
-                  key={m}
                   type="button"
-                  onClick={() => toggleMethod(m)}
-                  className={`rounded border px-2.5 py-1 text-xs font-medium ${
-                    selectedMethods.includes(m)
-                      ? 'border-sky-500 bg-sky-500/20 text-sky-200'
-                      : 'border-slate-700 bg-slatebg text-slate-400'
+                  onClick={() => setSourceMode('GIT')}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    sourceMode === 'GIT' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:text-white'
                   }`}
                 >
-                  {m}
+                  Git Branch
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setSourceMode('ZIP')}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    sourceMode === 'ZIP' ? 'bg-sky-500 text-slate-950' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Upload ZIP
+                </button>
+              </div>
             </div>
-            <button
-              type="submit"
-              disabled={launching || selectedMethods.length === 0}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-60"
-            >
-              <Play className="h-4 w-4" />
-              {launching ? 'Launching...' : 'Start Source Scan'}
-            </button>
-          </div>
-        </form>
 
-        <form
-          onSubmit={(e) => void handleLaunchWeb(e)}
-          className="flex flex-col justify-between space-y-4 rounded-xl border border-slate-800 bg-surface p-6"
-        >
-          <div className="space-y-3">
-            <h2 className="flex items-center gap-2 text-base font-semibold text-white">
-              <ScanSearch className="h-4 w-4 text-emerald-400" />
-              Launch Passive Web / Staging Assessment
-            </h2>
-            <p className="text-xs text-slate-400">
-              Safe read-only GET checks for HTTPS/TLS, security headers, cookies (values redacted), CORS,
-              info disclosure, and rate-limit header observations. Every redirect hop is revalidated by the
-              SSRF guard. Active tests are disabled.
-            </p>
-            <div>
-              <label htmlFor="scan-web-asset" className="mb-1 block text-xs font-medium text-slate-300">
-                Website / API Asset *
-              </label>
-              <select
-                id="scan-web-asset"
-                value={selectedWebAssetId}
-                onChange={(e) => setSelectedWebAssetId(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slatebg px-3 py-2 text-sm text-white"
-              >
-                <option value="">Select a WEBSITE or API asset...</option>
-                {webAssets.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.projectName} / {a.name} ({a.authorisationStatus})
-                  </option>
-                ))}
-              </select>
+            {launchError && (
+              <div role="alert" className="rounded-lg border border-rose-800/70 bg-rose-950/40 px-3 py-2 text-sm text-rose-200">
+                {launchError}
+              </div>
+            )}
+
+            <div className="grid gap-3">
+              <div>
+                <label htmlFor="scan-asset" className="mb-1 block text-xs font-medium text-slate-300">
+                  Target Asset *
+                </label>
+                <select
+                  id="scan-asset"
+                  value={selectedAssetId}
+                  onChange={(e) => handleSelectAsset(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slatebg px-3 py-2 text-sm text-white"
+                >
+                  <option value="">Select a source/module asset...</option>
+                  {assets.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.projectName} / {a.name} ({a.authorisationStatus})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {sourceMode === 'GIT' ? (
+                <>
+                  <div>
+                    <label htmlFor="scan-repo-url" className="mb-1 block text-xs font-medium text-slate-300">
+                      HTTPS Git Repository URL *
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="scan-repo-url"
+                        type="url"
+                        value={repoUrl}
+                        onChange={(e) => setRepoUrl(e.target.value)}
+                        placeholder="https://github.com/org/repo.git"
+                        className="flex-1 rounded-lg border border-slate-700 bg-slatebg px-3 py-2 text-sm text-white placeholder-slate-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleLoadBranches()}
+                        disabled={loadingBranches || !repoUrl.trim()}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs font-semibold text-sky-300 hover:bg-sky-500/20 disabled:opacity-50"
+                      >
+                        <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                        {loadingBranches ? 'Loading...' : 'Load Branches'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="scan-branch" className="mb-1 block text-xs font-medium text-slate-300">
+                      Branch *
+                    </label>
+                    {branches.length > 0 ? (
+                      <select
+                        id="scan-branch"
+                        value={selectedBranch}
+                        onChange={(e) => setSelectedBranch(e.target.value)}
+                        className="w-full rounded-lg border border-slate-700 bg-slatebg px-3 py-2 text-sm text-white"
+                      >
+                        {branches.map((b) => (
+                          <option key={b} value={b}>{b}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        id="scan-branch"
+                        type="text"
+                        value={selectedBranch}
+                        onChange={(e) => setSelectedBranch(e.target.value)}
+                        placeholder="Click 'Load Branches' or type branch (e.g. main)"
+                        className="w-full rounded-lg border border-slate-700 bg-slatebg px-3 py-2 text-sm text-white placeholder-slate-500"
+                      />
+                    )}
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Shallow single-branch clone (`--depth 1`), SSRF-guarded, `.git` stripped before scanning, workspace deleted after finish.
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <label htmlFor="scan-zip" className="mb-1 block text-xs font-medium text-slate-300">
+                    Source Archive (.zip, max 50 MB) *
+                  </label>
+                  <input
+                    id="scan-zip"
+                    type="file"
+                    accept=".zip"
+                    onChange={(e) => setZipFile(e.target.files?.[0] ?? null)}
+                    className="w-full rounded-lg border border-slate-700 bg-slatebg px-3 py-1.5 text-sm text-slate-200"
+                  />
+                </div>
+              )}
             </div>
-          </div>
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={launching || !selectedWebAssetId}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
-            >
-              <Play className="h-4 w-4" />
-              {launching ? 'Launching...' : 'Start Passive Web Check'}
-            </button>
-          </div>
-        </form>
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2">
+                {SOURCE_METHODS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => toggleMethod(m)}
+                    className={`rounded border px-2.5 py-1 text-xs font-medium ${
+                      selectedMethods.includes(m)
+                        ? 'border-sky-500 bg-sky-500/20 text-sky-200'
+                        : 'border-slate-700 bg-slatebg text-slate-400'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="submit"
+                disabled={launching || selectedMethods.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-60"
+              >
+                <Play className="h-4 w-4" aria-hidden="true" />
+                {launching ? 'Launching...' : sourceMode === 'GIT' ? 'Scan Branch' : 'Start ZIP Scan'}
+              </button>
+            </div>
+          </form>
+
+          <form
+            onSubmit={(e) => void handleLaunchWeb(e)}
+            className="flex flex-col justify-between space-y-4 rounded-xl border border-slate-800 bg-surface p-6"
+          >
+            <div className="space-y-3">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+                <ScanSearch className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                Launch Passive Web / Staging Assessment
+              </h2>
+              <p className="text-xs text-slate-400">
+                Safe read-only GET checks for HTTPS/TLS, security headers, cookies (values redacted), CORS,
+                info disclosure, and rate-limit header observations. Every redirect hop is revalidated by the
+                SSRF guard. Active tests are disabled.
+              </p>
+              <div>
+                <label htmlFor="scan-web-asset" className="mb-1 block text-xs font-medium text-slate-300">
+                  Website / API Asset *
+                </label>
+                <select
+                  id="scan-web-asset"
+                  value={selectedWebAssetId}
+                  onChange={(e) => setSelectedWebAssetId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slatebg px-3 py-2 text-sm text-white"
+                >
+                  <option value="">Select a WEBSITE or API asset...</option>
+                  {webAssets.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.projectName} / {a.name} ({a.authorisationStatus})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={launching || !selectedWebAssetId}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
+              >
+                <Play className="h-4 w-4" aria-hidden="true" />
+                {launching ? 'Launching...' : 'Start Passive Web Check'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
@@ -312,7 +474,7 @@ export function ScansPage() {
           <thead className="border-b border-slate-800 text-xs uppercase text-slate-400">
             <tr>
               <th className="px-4 py-3">Asset</th>
-              <th className="px-4 py-3">Source</th>
+              <th className="px-4 py-3">Source / Branch</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3">Findings</th>
               <th className="px-4 py-3">Created</th>
@@ -323,7 +485,7 @@ export function ScansPage() {
             {scans.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">
-                  No scans launched yet. Register and authorise a source/module asset, then upload a ZIP archive above.
+                  No scans launched yet. Select a Git branch or upload a ZIP archive above.
                 </td>
               </tr>
             ) : (
@@ -334,7 +496,14 @@ export function ScansPage() {
                       {scan.projectName} / {scan.assetName}
                     </Link>
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-400">{scan.sourceLabel}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-slate-400">
+                    {scan.sourceKind === 'GIT_BRANCH' && (
+                      <span className="mr-1.5 rounded bg-sky-950/60 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
+                        GIT
+                      </span>
+                    )}
+                    {scan.sourceLabel}
+                  </td>
                   <td className="px-4 py-3">
                     <span className={`rounded px-2 py-0.5 text-xs font-semibold ${statusBadge(scan.status)}`}>
                       {scan.status}
@@ -353,7 +522,7 @@ export function ScansPage() {
                         onClick={() => void handleCancel(scan.id)}
                         className="inline-flex items-center gap-1 rounded border border-rose-800/70 px-2 py-1 text-xs text-rose-200 hover:bg-rose-950/60"
                       >
-                        <XCircle className="h-3.5 w-3.5" />
+                        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                         Cancel
                       </button>
                     )}

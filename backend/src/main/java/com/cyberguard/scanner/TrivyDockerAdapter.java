@@ -9,17 +9,29 @@ import java.util.Set;
 @Component
 public class TrivyDockerAdapter extends DockerCliScannerAdapter {
 
+    private final String cacheVolume;
+
     public TrivyDockerAdapter(
-            @Value("${cyberguard.scanner.images.trivy:aquasec/trivy:0.58.2}") String image
+            @Value("${cyberguard.scanner.images.trivy:aquasec/trivy:0.58.2}") String image,
+            @Value("${cyberguard.scanner.trivy-cache-volume:cyberguard-trivy-cache}") String cacheVolume
     ) {
         super(
                 "TRIVY",
-                "Dependency, SBOM, and configuration vulnerability scanning (isolated container)",
+                "Dependency, SBOM, and configuration vulnerability scanning (isolated offline container)",
                 image,
                 Set.of("SCA", "SBOM"),
                 300,
                 ScannerJsonParsers::parseTrivyJson
         );
+        this.cacheVolume = cacheVolume;
+    }
+
+    @Override
+    protected String checkOfflinePrerequisites() {
+        if (!isDockerVolumePresent(cacheVolume)) {
+            return "Trivy offline DB volume '" + cacheVolume + "' not initialized yet. Pre-populate once to enable offline CVE scanning.";
+        }
+        return null;
     }
 
     @Override
@@ -27,11 +39,14 @@ public class TrivyDockerAdapter extends DockerCliScannerAdapter {
         return List.of(
                 "docker", "run", "--rm",
                 "--network", "none",
+                "--tmpfs", "/tmp",
                 "--memory", "1g",
                 "--cpus", "2",
                 "-v", hostWorkspacePath + ":/src:ro",
+                "-v", cacheVolume + ":/root/.cache/trivy:rw",
                 pinnedImage,
-                "fs", "--scanners", "vuln,misconfig", "--format", "json", "--quiet", "--skip-db-update", "/src"
+                "fs", "--scanners", "vuln,misconfig", "--format", "json", "--quiet",
+                "--offline-scan", "--skip-db-update", "--skip-java-db-update", "/src"
         );
     }
 }

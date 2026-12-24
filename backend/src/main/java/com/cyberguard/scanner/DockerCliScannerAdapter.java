@@ -14,6 +14,9 @@ import java.util.function.Function;
 
 public abstract class DockerCliScannerAdapter implements SourceScannerAdapter {
 
+    private static final int MAX_STDOUT_BYTES = 25 * 1024 * 1024;
+    private static final int MAX_STDERR_BYTES = 512 * 1024;
+
     private final String toolName;
     private final String description;
     private final String image;
@@ -50,15 +53,34 @@ public abstract class DockerCliScannerAdapter implements SourceScannerAdapter {
     @Override
     public ScannerStatusResponse checkAvailability() {
         boolean present = isDockerImagePresent();
+        if (!present) {
+            return new ScannerStatusResponse(
+                    toolName,
+                    description,
+                    methods.stream().sorted().toList(),
+                    false,
+                    image,
+                    "Docker image not pulled locally yet (run: docker pull " + image + "). Scan step will be marked SKIPPED until available."
+            );
+        }
+        String prereqError = checkOfflinePrerequisites();
+        if (prereqError != null) {
+            return new ScannerStatusResponse(
+                    toolName,
+                    description,
+                    methods.stream().sorted().toList(),
+                    false,
+                    image,
+                    prereqError
+            );
+        }
         return new ScannerStatusResponse(
                 toolName,
                 description,
                 methods.stream().sorted().toList(),
-                present,
+                true,
                 image,
-                present
-                        ? "Isolated Docker image available locally."
-                        : "Docker image not pulled locally yet (run: docker pull " + image + "). Scan step will be marked SKIPPED until available."
+                "Isolated Docker image ready for offline execution (--network none)."
         );
     }
 
@@ -74,6 +96,11 @@ public abstract class DockerCliScannerAdapter implements SourceScannerAdapter {
                     "Scanner image not available locally (" + image + "). No fake findings generated.",
                     System.currentTimeMillis() - start, List.of());
         }
+        String prereqError = checkOfflinePrerequisites();
+        if (prereqError != null) {
+            return new ScannerExecutionResult(toolName, image, ExecutionStatus.SKIPPED,
+                    prereqError, System.currentTimeMillis() - start, List.of());
+        }
 
         List<String> command = buildDockerCommand(workspace.toAbsolutePath().normalize().toString(), image);
         try {
@@ -83,8 +110,8 @@ public abstract class DockerCliScannerAdapter implements SourceScannerAdapter {
 
             ByteArrayOutputStream stdout = new ByteArrayOutputStream();
             ByteArrayOutputStream stderr = new ByteArrayOutputStream();
-            Thread outReader = new Thread(() -> drain(process.getInputStream(), stdout));
-            Thread errReader = new Thread(() -> drain(process.getErrorStream(), stderr));
+            Thread outReader = new Thread(() -> drainBounded(process.getInputStream(), stdout, MAX_STDOUT_BYTES));
+            Thread errReader = new Thread(() -> drainBounded(process.getErrorStream(), stderr, MAX_STDERR_BYTES));
             outReader.start();
             errReader.start();
 
@@ -98,19 +125,51 @@ public abstract class DockerCliScannerAdapter implements SourceScannerAdapter {
             outReader.join(2000);
             errReader.join(2000);
 
+            int exitCode = process.exitValue();
             String output = stdout.toString(StandardCharsets.UTF_8);
+            String errText = stderr.toString(StandardCharsets.UTF_8).trim();
+            if (!isAcceptableExitCode(exitCode)) {
+                String safeErr = SecretRedactor.redactText(errText);
+                if (safeErr.length() > 400) {
+                    safeErr = safeErr.substring(0, 400) + "...";
+                }
+                return new ScannerExecutionResult(toolName, image, ExecutionStatus.FAILED,
+                        "Scanner exited with code " + exitCode + (safeErr.isBlank() ? "." : ": " + safeErr),
+                        System.currentTimeMillis() - start, List.of());
+            }
+
             List<NormalizedFinding> findings = parser.apply(output);
             return new ScannerExecutionResult(toolName, image, ExecutionStatus.COMPLETED,
-                    "Completed via isolated container; findings=" + findings.size(),
+                    "Completed via isolated offline container; findings=" + findings.size(),
                     System.currentTimeMillis() - start, findings);
         } catch (Exception ex) {
             return new ScannerExecutionResult(toolName, image, ExecutionStatus.FAILED,
-                    "Isolated container execution failed: " + ex.getMessage(),
+                    "Isolated container execution failed: " + SecretRedactor.redactText(String.valueOf(ex.getMessage())),
                     System.currentTimeMillis() - start, List.of());
         }
     }
 
     protected abstract List<String> buildDockerCommand(String hostWorkspacePath, String pinnedImage);
+
+    protected String checkOfflinePrerequisites() {
+        return null;
+    }
+
+    protected boolean isAcceptableExitCode(int exitCode) {
+        return exitCode == 0;
+    }
+
+    protected boolean isDockerVolumePresent(String volumeName) {
+        try {
+            Process process = new ProcessBuilder("docker", "volume", "inspect", volumeName)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+            return process.waitFor(5, TimeUnit.SECONDS) && process.exitValue() == 0;
+        } catch (Exception ex) {
+            return false;
+        }
+    }
 
     private boolean isDockerImagePresent() {
         try {
@@ -125,9 +184,18 @@ public abstract class DockerCliScannerAdapter implements SourceScannerAdapter {
         }
     }
 
-    private void drain(InputStream in, ByteArrayOutputStream out) {
+    private void drainBounded(InputStream in, ByteArrayOutputStream out, int maxBytes) {
         try {
-            in.transferTo(out);
+            byte[] buf = new byte[8192];
+            int total = 0;
+            int read;
+            while ((read = in.read(buf)) != -1) {
+                if (total < maxBytes) {
+                    int allowed = Math.min(read, maxBytes - total);
+                    out.write(buf, 0, allowed);
+                    total += allowed;
+                }
+            }
         } catch (Exception ignored) {
             // Stream closed.
         }

@@ -1,24 +1,41 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { extractApiError } from '../api/client';
 import { remediationApi } from '../api/remediation';
-import type { FindingComment, RemediationPriority, RemediationTask } from '../types';
+import type { FindingComment, RemediationPriority, RemediationTask, User } from '../types';
 
 const PRIORITIES: RemediationPriority[] = ['P1_CRITICAL', 'P2_HIGH', 'P3_MEDIUM', 'P4_LOW'];
 
 export function FindingRemediationDrawer({
   findingId,
   canModify,
+  users,
+  onAssigned,
 }: {
   findingId: string;
   canModify: boolean;
+  users?: User[];
+  onAssigned?: (task: RemediationTask) => void;
 }) {
   const [comments, setComments] = useState<FindingComment[]>([]);
   const [task, setTask] = useState<RemediationTask | null>(null);
+  const [userOptions, setUserOptions] = useState<User[]>(users ?? []);
   const [commentBody, setCommentBody] = useState('');
   const [assigneeEmail, setAssigneeEmail] = useState('');
   const [priority, setPriority] = useState<RemediationPriority>('P2_HIGH');
   const [dueDate, setDueDate] = useState('');
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+
+  useEffect(() => {
+    if (users && users.length > 0) {
+      setUserOptions(users);
+      return;
+    }
+    if (!canModify) return;
+    void remediationApi
+      .assignableUsers()
+      .then((list) => setUserOptions(list))
+      .catch(() => {});
+  }, [users, canModify]);
 
   const load = useCallback(async () => {
     try {
@@ -47,14 +64,15 @@ export function FindingRemediationDrawer({
     setMsg(null);
     try {
       const updated = await remediationApi.upsertTask(findingId, {
-        assigneeEmail: assigneeEmail.trim() || undefined,
+        assigneeEmail: assigneeEmail || undefined,
         priority,
         dueDate: dueDate || undefined,
       });
       setTask(updated);
-      setMsg('Remediation task saved.');
+      onAssigned?.(updated);
+      setMsg({ text: 'Remediation task saved.', ok: true });
     } catch (err) {
-      setMsg(extractApiError(err, 'Unable to save remediation task.'));
+      setMsg({ text: extractApiError(err, 'Unable to save remediation task.'), ok: false });
     }
   };
 
@@ -67,23 +85,37 @@ export function FindingRemediationDrawer({
       setComments((prev) => [...prev, created]);
       setCommentBody('');
     } catch (err) {
-      setMsg(extractApiError(err, 'Unable to post comment.'));
+      setMsg({ text: extractApiError(err, 'Unable to post comment.'), ok: false });
     }
   };
 
+  const hasLegacyAssignee =
+    Boolean(assigneeEmail) && !userOptions.some((u) => u.email.toLowerCase() === assigneeEmail.toLowerCase());
+
   return (
     <div className="mt-3 space-y-3 rounded-lg border border-slate-800 bg-slatebg/60 p-3 text-xs">
-      {msg && <p className="text-emerald-300">{msg}</p>}
+      {msg && (
+        <p className={msg.ok ? 'text-emerald-300' : 'text-rose-300'}>{msg.text}</p>
+      )}
 
       {canModify ? (
         <form onSubmit={(e) => void handleSaveTask(e)} className="grid gap-2 md:grid-cols-4">
-          <input
-            type="text"
+          <select
+            aria-label="Assignee"
             value={assigneeEmail}
             onChange={(e) => setAssigneeEmail(e.target.value)}
-            placeholder="Assignee email"
             className="rounded border border-slate-700 bg-slatebg px-2 py-1 text-xs text-white"
-          />
+          >
+            <option value="">Unassigned</option>
+            {hasLegacyAssignee && (
+              <option value={assigneeEmail}>{assigneeEmail} (unregistered)</option>
+            )}
+            {userOptions.map((u) => (
+              <option key={u.id} value={u.email}>
+                {u.fullName} ({u.email})
+              </option>
+            ))}
+          </select>
           <select
             aria-label="Remediation priority"
             value={priority}

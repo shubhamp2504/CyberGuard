@@ -10,6 +10,7 @@ import com.cyberguard.common.PageResponse;
 import com.cyberguard.finding.Finding;
 import com.cyberguard.finding.FindingRepository;
 import com.cyberguard.finding.FindingSeverity;
+import com.cyberguard.scanner.GitSourceService;
 import com.cyberguard.scanner.NormalizedFinding;
 import com.cyberguard.scanner.ScannerExecutionResult;
 import com.cyberguard.scanner.ScannerStatusResponse;
@@ -61,6 +62,7 @@ public class ScanJobService {
     private final AssetRepository assetRepository;
     private final AssetService assetService;
     private final SourceIntakeService intakeService;
+    private final GitSourceService gitSourceService;
     private final List<SourceScannerAdapter> scannerAdapters;
     private final PassiveWebScannerService passiveWebScanner;
     private final OwaspZapPassiveAdapter zapAdapter;
@@ -74,6 +76,7 @@ public class ScanJobService {
                           AssetRepository assetRepository,
                           AssetService assetService,
                           SourceIntakeService intakeService,
+                          GitSourceService gitSourceService,
                           List<SourceScannerAdapter> scannerAdapters,
                           PassiveWebScannerService passiveWebScanner,
                           OwaspZapPassiveAdapter zapAdapter,
@@ -85,6 +88,7 @@ public class ScanJobService {
         this.assetRepository = assetRepository;
         this.assetService = assetService;
         this.intakeService = intakeService;
+        this.gitSourceService = gitSourceService;
         this.scannerAdapters = scannerAdapters;
         this.passiveWebScanner = passiveWebScanner;
         this.zapAdapter = zapAdapter;
@@ -198,6 +202,32 @@ public class ScanJobService {
                 scanJobRepository.save(j);
             });
         }
+    }
+
+    public List<String> listGitBranches(String repoUrl) {
+        return gitSourceService.listBranches(repoUrl);
+    }
+
+    @Transactional
+    public ScanJobResponse launchGitScan(UUID assetId, GitScanRequest request,
+                                         UserAccount actor, String ipAddress) {
+        if (request.idempotencyKey() != null && !request.idempotencyKey().isBlank()) {
+            Optional<ScanJob> existing = scanJobRepository.findByIdempotencyKey(request.idempotencyKey().trim());
+            if (existing.isPresent()) {
+                return toResponse(existing.get());
+            }
+        }
+        Asset asset = loadAndAuthorizeAsset(assetId, actor);
+        Set<String> methods = resolveSourceMethods(asset, request.methods());
+        enforceSafetyGate(asset, methods, actor, ipAddress);
+        ensureNoDuplicateActiveScan(assetId);
+
+        String cleanUrl = gitSourceService.validateRepoUrl(request.repoUrl()).toString();
+        String cleanBranch = gitSourceService.validateBranch(request.branch());
+        Path tempWorkspace = gitSourceService.cloneBranch(cleanUrl, cleanBranch);
+        String label = cleanUrl + "@" + cleanBranch;
+        return enqueueScan(asset, actor, methods, "GIT_BRANCH", label, request.idempotencyKey(),
+                tempWorkspace, true, ipAddress);
     }
 
     @Transactional

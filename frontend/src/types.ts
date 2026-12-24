@@ -143,13 +143,125 @@ export interface PageResponse<T> {
   totalPages: number;
 }
 
+export interface DashboardSeverityMetric {
+  severity: FindingSeverity;
+  count: number;
+}
+
+export interface DashboardStatusMetric {
+  status: FindingStatus;
+  count: number;
+}
+
+export interface DashboardCategoryMetric {
+  category: string;
+  count: number;
+}
+
+export interface DashboardPriorityFinding {
+  id: string;
+  title: string;
+  ruleId: string;
+  category: string;
+  severity: FindingSeverity;
+  status: FindingStatus;
+  projectName: string;
+  assetName: string;
+  filePath: string | null;
+  lineNumber: number | null;
+  lastSeenAt: string;
+}
+
+export interface DashboardRecentScan {
+  id: string;
+  projectName: string;
+  assetName: string;
+  scanProfile: string;
+  status: ScanStatus;
+  totalFindings: number;
+  criticalCount: number;
+  highCount: number;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface DashboardAttackVector {
+  id: string;
+  name: string;
+  description: string;
+  status: 'EXPOSED' | 'REVIEW' | 'CLEAR';
+  findingCount: number;
+  endpointCount: number;
+  linkTo: string;
+}
+
 export interface DashboardSummary {
   totalProjects: number;
+  totalAssets: number;
   authorisedAssets: number;
   completedScans: number;
+  totalFindings: number;
   openFindings: number;
+  fixedFindings: number;
+  dismissedFindings: number;
+  totalEndpoints: number;
+  declaredAuthEndpoints: number;
+  anonEndpoints: number;
+  missingAuthEndpoints: number;
+  bolaReviewEndpoints: number;
+  hdivExemptionEndpoints: number;
   scopeLabel: string;
   phaseStatusNotes: string[];
+  findingsBySeverity: DashboardSeverityMetric[];
+  findingsByStatus: DashboardStatusMetric[];
+  findingsByCategory: DashboardCategoryMetric[];
+  priorityFindings: DashboardPriorityFinding[];
+  recentScans: DashboardRecentScan[];
+  attackVectors: DashboardAttackVector[];
+}
+
+export interface ThreatAdvisory {
+  cveId: string;
+  vendorProject: string;
+  product: string;
+  vulnerabilityName: string;
+  dateAdded: string | null;
+  shortDescription: string | null;
+  requiredAction: string | null;
+  dueDate: string | null;
+  knownRansomwareUse: boolean;
+  cwes: string[];
+  stackMatched: boolean;
+  stackMatches: string[];
+  referenceUrls: string[];
+  source: string;
+  syncedAt: string;
+}
+
+export interface ThreatIntelSummary {
+  source: string;
+  synced: boolean;
+  catalogVersion: string | null;
+  dateReleased: string | null;
+  lastSyncStatus: string;
+  lastSyncedAt: string | null;
+  lastSyncMessage: string | null;
+  totalAdvisories: number;
+  stackMatchedCount: number;
+  ransomwareCount: number;
+  addedLast30Days: number;
+  recentStackMatches: ThreatAdvisory[];
+}
+
+export interface ThreatSyncResult {
+  status: string;
+  catalogVersion: string | null;
+  dateReleased: string | null;
+  totalEntries: number;
+  stackMatchedCount: number;
+  ransomwareCount: number;
+  message: string;
+  syncedAt: string;
 }
 
 export interface AuditEvent {
@@ -234,6 +346,22 @@ export interface ScanJob {
   executions: ScanExecution[];
 }
 
+export interface FindingReferenceLink {
+  label: string;
+  url: string;
+}
+
+export interface FindingGuidance {
+  whyItMatters: string;
+  codeLanguage: string;
+  vulnerableExample: string;
+  secureExample: string;
+  verificationSteps: string[];
+  standards: string[];
+  slaDays: number;
+  references: FindingReferenceLink[];
+}
+
 export interface Finding {
   id: string;
   projectId: string;
@@ -258,6 +386,10 @@ export interface Finding {
   firstSeenAt: string;
   lastSeenAt: string;
   updatedAt: string;
+  guidance?: FindingGuidance | null;
+  assigneeEmail?: string | null;
+  assignedPriority?: RemediationPriority | null;
+  assignedDueDate?: string | null;
 }
 
 export type EndpointSourceKind = 'OPENAPI_3' | 'SPRING_MVC_SOURCE';
@@ -321,6 +453,9 @@ export interface RemediationTask {
   id: string;
   findingId: string;
   findingTitle: string;
+  ruleId?: string | null;
+  filePath?: string | null;
+  lineNumber?: number | null;
   findingSeverity: FindingSeverity;
   findingStatus: FindingStatus;
   projectName: string;
