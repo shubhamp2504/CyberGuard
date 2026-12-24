@@ -56,4 +56,25 @@ class BuiltinSourceHygieneScannerTest {
             assertThat(f.redactedEvidence()).doesNotContain("MyPlaintextDbPass123");
         }
     }
+
+    @Test
+    void skipsI18nLabelsAndRespectsCyberguardIgnoreWhileStillCatchingTokens() throws Exception {
+        String fakeToken = "sqp_" + "abcdef0123456789abcdef0123456789";
+        Files.writeString(tempDir.resolve("messages_english.properties"),
+                "label.password=Enter your password\naccidental.token=" + fakeToken + "\n");
+        Files.createDirectories(tempDir.resolve("legacy"));
+        Files.writeString(tempDir.resolve("legacy/OldDao.java"),
+                "String q = \"SELECT * FROM t WHERE a = \" + x;\n");
+        Files.writeString(tempDir.resolve(".cyberguardignore"),
+                "# Ignore archived legacy folder\nlegacy/\n");
+
+        BuiltinSourceHygieneScanner scanner = new BuiltinSourceHygieneScanner(100);
+        ScannerExecutionResult result = scanner.scan(tempDir, () -> false);
+
+        assertThat(result.status()).isEqualTo(ExecutionStatus.COMPLETED);
+        // i18n label must NOT trigger CG-SECRET-PROPERTY, but real token inside it MUST trigger CG-SECRET-TOKEN
+        assertThat(result.findings()).extracting(NormalizedFinding::ruleId)
+                .contains("CG-SECRET-TOKEN")
+                .doesNotContain("CG-SECRET-PROPERTY", "CG-JAVA-SQL-CONCAT");
+    }
 }

@@ -5,6 +5,8 @@ import com.cyberguard.common.ApiException;
 import com.cyberguard.common.PageResponse;
 import com.cyberguard.remediation.RemediationTask;
 import com.cyberguard.remediation.RemediationTaskRepository;
+import com.cyberguard.threat.ThreatAdvisory;
+import com.cyberguard.threat.ThreatAdvisoryRepository;
 import com.cyberguard.user.RoleName;
 import com.cyberguard.user.UserAccount;
 import jakarta.persistence.criteria.Predicate;
@@ -21,24 +23,33 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class FindingService {
 
+    private static final Pattern CVE_PATTERN = Pattern.compile("(CVE-\\d{4}-\\d{4,7})", Pattern.CASE_INSENSITIVE);
+
     private final FindingRepository findingRepository;
     private final RemediationTaskRepository taskRepository;
+    private final ThreatAdvisoryRepository threatAdvisoryRepository;
     private final AuditService auditService;
 
     public FindingService(FindingRepository findingRepository,
                           RemediationTaskRepository taskRepository,
+                          ThreatAdvisoryRepository threatAdvisoryRepository,
                           AuditService auditService) {
         this.findingRepository = findingRepository;
         this.taskRepository = taskRepository;
+        this.threatAdvisoryRepository = threatAdvisoryRepository;
         this.auditService = auditService;
     }
 
@@ -135,14 +146,17 @@ public class FindingService {
         };
 
         Page<Finding> findingPage = findingRepository.findAll(spec, pageable);
-        List<UUID> ids = findingPage.getContent().stream().map(Finding::getId).toList();
+        List<Finding> items = findingPage.getContent();
+        List<UUID> ids = items.stream().map(Finding::getId).toList();
         Map<UUID, RemediationTask> taskMap = new HashMap<>();
         if (!ids.isEmpty()) {
             for (RemediationTask t : taskRepository.findByFindingIdIn(ids)) {
                 taskMap.put(t.getFinding().getId(), t);
             }
         }
-        return PageResponse.from(findingPage.map(f -> FindingResponse.from(f, taskMap.get(f.getId()))));
+        Map<String, ThreatAdvisory> kevMap = loadKevMap(items);
+        return PageResponse.from(findingPage.map(f ->
+                FindingResponse.from(f, taskMap.get(f.getId()), findKevMatch(f, kevMap))));
     }
 
     @Transactional(readOnly = true)
@@ -151,7 +165,8 @@ public class FindingService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Finding not found."));
         ensureCanRead(finding, actor);
         RemediationTask task = taskRepository.findByFindingIdWithDetails(findingId).orElse(null);
-        return FindingResponse.from(finding, task);
+        ThreatAdvisory kev = findKevMatch(finding, loadKevMap(List.of(finding)));
+        return FindingResponse.from(finding, task, kev);
     }
 
     @Transactional
@@ -168,7 +183,8 @@ public class FindingService {
         auditService.record(actor, "FINDING_STATUS_CHANGED", "FINDING", saved.getId().toString(),
                 "SUCCESS", previous + " -> " + saved.getStatus() + " (" + saved.getRuleId() + ")", ipAddress);
         RemediationTask task = taskRepository.findByFindingIdWithDetails(findingId).orElse(null);
-        return FindingResponse.from(saved, task);
+        ThreatAdvisory kev = findKevMatch(saved, loadKevMap(List.of(saved)));
+        return FindingResponse.from(saved, task, kev);
     }
 
     @Transactional
@@ -187,6 +203,46 @@ public class FindingService {
         auditService.record(actor, "FINDING_BULK_STATUS_CHANGED", "FINDING", null,
                 "SUCCESS", "Count=" + toSave.size() + " Status=" + request.status(), ipAddress);
         return Map.of("updatedCount", toSave.size(), "status", request.status().name());
+    }
+
+    private Map<String, ThreatAdvisory> loadKevMap(List<Finding> findings) {
+        Set<String> cves = new HashSet<>();
+        for (Finding f : findings) {
+            extractCves(f, cves);
+        }
+        if (cves.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, ThreatAdvisory> map = new HashMap<>();
+        for (ThreatAdvisory adv : threatAdvisoryRepository.findAllById(cves)) {
+            map.put(adv.getCveId().toUpperCase(Locale.ROOT), adv);
+        }
+        return map;
+    }
+
+    private ThreatAdvisory findKevMatch(Finding f, Map<String, ThreatAdvisory> kevMap) {
+        if (kevMap.isEmpty()) return null;
+        Set<String> cves = new HashSet<>();
+        extractCves(f, cves);
+        for (String cve : cves) {
+            ThreatAdvisory adv = kevMap.get(cve);
+            if (adv != null) return adv;
+        }
+        return null;
+    }
+
+    private void extractCves(Finding f, Set<String> out) {
+        scanTextForCve(f.getRuleId(), out);
+        scanTextForCve(f.getTitle(), out);
+        scanTextForCve(f.getDescription(), out);
+    }
+
+    private void scanTextForCve(String text, Set<String> out) {
+        if (text == null || text.isBlank() || !text.toUpperCase(Locale.ROOT).contains("CVE-")) return;
+        Matcher m = CVE_PATTERN.matcher(text);
+        while (m.find()) {
+            out.add(m.group(1).toUpperCase(Locale.ROOT));
+        }
     }
 
     private boolean canViewAll(UserAccount actor) {

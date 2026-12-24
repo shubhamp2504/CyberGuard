@@ -1,5 +1,6 @@
 package com.cyberguard.remediation;
 
+import com.cyberguard.finding.FindingStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -25,4 +26,7 @@ public interface RemediationTaskRepository extends JpaRepository<RemediationTask
 
     @Query("SELECT t FROM RemediationTask t JOIN FETCH t.finding f JOIN FETCH f.project p JOIN FETCH p.owner JOIN FETCH f.asset JOIN FETCH t.updatedBy WHERE p.owner.id = :ownerId OR LOWER(t.assigneeEmail) = LOWER(:email) ORDER BY t.priority ASC, t.dueDate ASC")
     List<RemediationTask> findVisibleWithDetails(@Param("ownerId") UUID ownerId, @Param("email") String email);
+
+    @Query("SELECT t.finding.id, t.dueDate FROM RemediationTask t WHERE t.dueDate IS NOT NULL AND t.finding.status IN :statuses")
+    List<Object[]> findDueDatesForStatuses(@Param("statuses") Collection<FindingStatus> statuses);
 }

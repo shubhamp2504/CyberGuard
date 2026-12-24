@@ -6,10 +6,12 @@ import com.cyberguard.auth.AuthService;
 import com.cyberguard.endpoint.EndpointAuthStatus;
 import com.cyberguard.endpoint.EndpointEntryRepository;
 import com.cyberguard.finding.Finding;
+import com.cyberguard.finding.FindingGuidanceCatalog;
 import com.cyberguard.finding.FindingRepository;
 import com.cyberguard.finding.FindingSeverity;
 import com.cyberguard.finding.FindingStatus;
 import com.cyberguard.project.ProjectRepository;
+import com.cyberguard.remediation.RemediationTaskRepository;
 import com.cyberguard.scan.ScanJob;
 import com.cyberguard.scan.ScanJobRepository;
 import com.cyberguard.scan.ScanStatus;
@@ -22,6 +24,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -44,6 +51,7 @@ public class DashboardController {
     private final ScanJobRepository scanJobRepository;
     private final FindingRepository findingRepository;
     private final EndpointEntryRepository endpointEntryRepository;
+    private final RemediationTaskRepository remediationTaskRepository;
     private final AuthService authService;
 
     public DashboardController(ProjectRepository projectRepository,
@@ -51,12 +59,14 @@ public class DashboardController {
                                ScanJobRepository scanJobRepository,
                                FindingRepository findingRepository,
                                EndpointEntryRepository endpointEntryRepository,
+                               RemediationTaskRepository remediationTaskRepository,
                                AuthService authService) {
         this.projectRepository = projectRepository;
         this.assetRepository = assetRepository;
         this.scanJobRepository = scanJobRepository;
         this.findingRepository = findingRepository;
         this.endpointEntryRepository = endpointEntryRepository;
+        this.remediationTaskRepository = remediationTaskRepository;
         this.authService = authService;
     }
 
@@ -212,6 +222,87 @@ public class DashboardController {
         List<DashboardSummaryResponse.AttackVectorItem> attackVectors = buildAttackVectors(
                 ruleCounts, missingEndpoints, accessReviewEndpoints, hdivEndpoints);
 
+        Instant now = Instant.now();
+        LocalDate todayUtc = LocalDate.ofInstant(now, ZoneOffset.UTC);
+
+        // Overdue SLA findings (age exceeds severity SLA target OR linked remediation task dueDate < today)
+        Map<UUID, LocalDate> dueDatesByFinding = new HashMap<>();
+        for (Object[] row : remediationTaskRepository.findDueDatesForStatuses(OPEN_STATUSES)) {
+            dueDatesByFinding.put((UUID) row[0], (LocalDate) row[1]);
+        }
+        List<Object[]> openSlaRows = allVisible
+                ? findingRepository.findOpenSlaSnapshot(OPEN_STATUSES)
+                : findingRepository.findOwnedOpenSlaSnapshot(ownerId, OPEN_STATUSES);
+        long overdueSlaFindings = 0;
+        for (Object[] row : openSlaRows) {
+            UUID fid = (UUID) row[0];
+            FindingSeverity sev = (FindingSeverity) row[1];
+            Instant firstSeen = (Instant) row[2];
+            int slaDays = FindingGuidanceCatalog.slaDaysFor(sev);
+            boolean slaAgeExceeded = slaDays > 0 && firstSeen != null
+                    && Duration.between(firstSeen, now).compareTo(Duration.ofDays(slaDays)) > 0;
+            LocalDate dueDate = dueDatesByFinding.get(fid);
+            boolean taskOverdue = dueDate != null && dueDate.isBefore(todayUtc);
+            if (slaAgeExceeded || taskOverdue) {
+                overdueSlaFindings++;
+            }
+        }
+
+        // Mean Time To Remediate (days) across FIXED findings; null when 0 fixed (never fabricate)
+        List<Object[]> fixedTimings = allVisible
+                ? findingRepository.findTimingSnapshotByStatus(FindingStatus.FIXED)
+                : findingRepository.findOwnedTimingSnapshotByStatus(ownerId, FindingStatus.FIXED);
+        Double avgMttrDays = null;
+        if (!fixedTimings.isEmpty()) {
+            double totalDays = 0.0;
+            int counted = 0;
+            for (Object[] row : fixedTimings) {
+                Instant firstSeen = (Instant) row[0];
+                Instant updatedAt = (Instant) row[1];
+                if (firstSeen != null && updatedAt != null) {
+                    long seconds = Math.max(0L, Duration.between(firstSeen, updatedAt).toSeconds());
+                    totalDays += seconds / 86400.0;
+                    counted++;
+                }
+            }
+            if (counted > 0) {
+                avgMttrDays = Math.round((totalDays / counted) * 10.0) / 10.0;
+            }
+        }
+
+        // 30-day daily UTC trend: detected (firstSeenAt) vs fixed (updatedAt on FIXED findings)
+        LocalDate startDayUtc = todayUtc.minusDays(29);
+        Instant sinceInstant = startDayUtc.atStartOfDay(ZoneOffset.UTC).toInstant();
+        Map<LocalDate, Long> detectedByDay = new HashMap<>();
+        List<Instant> detectedInstants = allVisible
+                ? findingRepository.findFirstSeenSince(sinceInstant)
+                : findingRepository.findOwnedFirstSeenSince(ownerId, sinceInstant);
+        for (Instant ts : detectedInstants) {
+            if (ts != null) {
+                LocalDate day = LocalDate.ofInstant(ts, ZoneOffset.UTC);
+                detectedByDay.merge(day, 1L, Long::sum);
+            }
+        }
+        Map<LocalDate, Long> fixedByDay = new HashMap<>();
+        List<Instant> fixedInstants = allVisible
+                ? findingRepository.findUpdatedSinceByStatus(FindingStatus.FIXED, sinceInstant)
+                : findingRepository.findOwnedUpdatedSinceByStatus(ownerId, FindingStatus.FIXED, sinceInstant);
+        for (Instant ts : fixedInstants) {
+            if (ts != null) {
+                LocalDate day = LocalDate.ofInstant(ts, ZoneOffset.UTC);
+                fixedByDay.merge(day, 1L, Long::sum);
+            }
+        }
+        List<DashboardSummaryResponse.TrendPoint> trend30Days = new ArrayList<>(30);
+        for (int i = 0; i < 30; i++) {
+            LocalDate day = startDayUtc.plusDays(i);
+            trend30Days.add(new DashboardSummaryResponse.TrendPoint(
+                    day.toString(),
+                    detectedByDay.getOrDefault(day, 0L),
+                    fixedByDay.getOrDefault(day, 0L)
+            ));
+        }
+
         return new DashboardSummaryResponse(
                 projectCount,
                 totalAssets,
@@ -239,7 +330,10 @@ public class DashboardController {
                 findingsByCategory,
                 priorityFindings,
                 recentScans,
-                attackVectors
+                attackVectors,
+                overdueSlaFindings,
+                avgMttrDays,
+                trend30Days
         );
     }
 

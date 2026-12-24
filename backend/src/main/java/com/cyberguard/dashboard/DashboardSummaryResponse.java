@@ -26,8 +26,13 @@ public record DashboardSummaryResponse(
         List<CategoryMetric> findingsByCategory,
         List<PriorityFindingItem> priorityFindings,
         List<RecentScanItem> recentScans,
-        List<AttackVectorItem> attackVectors
+        List<AttackVectorItem> attackVectors,
+        long overdueSlaFindings,
+        Double avgMttrDays,
+        List<TrendPoint> trend30Days
 ) {
+    public record TrendPoint(String date, long detected, long fixed) {}
+
     public record AttackVectorItem(
             String id,
             String name,

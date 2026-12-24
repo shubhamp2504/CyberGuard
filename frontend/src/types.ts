@@ -6,6 +6,23 @@ export interface User {
   createdAt: string;
 }
 
+export type RoleName = 'ADMIN' | 'SECURITY_ANALYST' | 'DEVELOPER' | 'READ_ONLY';
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  fullName: string;
+  enabled: boolean;
+  roles: RoleName[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpdateAdminUserPayload {
+  enabled?: boolean;
+  roles?: RoleName[];
+}
+
 export type EnvironmentType = 'DEVELOPMENT' | 'STAGING' | 'PRODUCTION' | 'LAB';
 
 export interface Project {
@@ -195,6 +212,12 @@ export interface DashboardAttackVector {
   linkTo: string;
 }
 
+export interface DashboardTrendPoint {
+  date: string;
+  detected: number;
+  fixed: number;
+}
+
 export interface DashboardSummary {
   totalProjects: number;
   totalAssets: number;
@@ -218,6 +241,9 @@ export interface DashboardSummary {
   priorityFindings: DashboardPriorityFinding[];
   recentScans: DashboardRecentScan[];
   attackVectors: DashboardAttackVector[];
+  overdueSlaFindings?: number;
+  avgMttrDays?: number | null;
+  trend30Days?: DashboardTrendPoint[];
 }
 
 export interface ThreatAdvisory {
@@ -390,6 +416,10 @@ export interface Finding {
   assigneeEmail?: string | null;
   assignedPriority?: RemediationPriority | null;
   assignedDueDate?: string | null;
+  kevMatched?: boolean;
+  kevCveId?: string | null;
+  kevRansomwareUse?: boolean;
+  kevDueDate?: string | null;
 }
 
 export type EndpointSourceKind = 'OPENAPI_3' | 'SPRING_MVC_SOURCE';

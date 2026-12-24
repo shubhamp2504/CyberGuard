@@ -9,5 +9,6 @@ public record GitScanRequest(
         @NotBlank @Size(max = 500) String repoUrl,
         @NotBlank @Size(max = 128) String branch,
         List<String> methods,
-        @Size(max = 128) String idempotencyKey
+        @Size(max = 128) String idempotencyKey,
+        Boolean scanGitHistory
 ) {}

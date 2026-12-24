@@ -50,6 +50,7 @@ export function ScansPage() {
   const [repoUrl, setRepoUrl] = useState('');
   const [branches, setBranches] = useState<string[]>([]);
   const [selectedBranch, setSelectedBranch] = useState('');
+  const [scanGitHistory, setScanGitHistory] = useState(false);
   const [loadingBranches, setLoadingBranches] = useState(false);
 
   const [launchError, setLaunchError] = useState<string | null>(null);
@@ -177,6 +178,7 @@ export function ScansPage() {
           repoUrl: repoUrl.trim(),
           branch: selectedBranch.trim(),
           methods: selectedMethods,
+          scanGitHistory,
         });
         navigate(`/scans/${created.id}`);
       } else {
@@ -407,8 +409,19 @@ export function ScansPage() {
                       />
                     )}
                     <p className="mt-1 text-[11px] text-slate-500">
-                      Shallow single-branch clone (`--depth 1`), SSRF-guarded, `.git` stripped before scanning, workspace deleted after finish.
+                      {scanGitHistory
+                        ? 'Full single-branch clone so Gitleaks can scan commit history for deleted secrets (.git removed afterward).'
+                        : 'Shallow single-branch clone (--depth 1), SSRF-guarded, .git stripped before scanning, workspace deleted after finish.'}
                     </p>
+                    <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+                      <input
+                        type="checkbox"
+                        checked={scanGitHistory}
+                        onChange={(e) => setScanGitHistory(e.target.checked)}
+                        className="rounded border-slate-600"
+                      />
+                      Scan Git commit history for deleted secrets (Gitleaks)
+                    </label>
                   </div>
                 </>
               ) : (

@@ -12,4 +12,6 @@ public interface UserRepository extends JpaRepository<UserAccount, UUID> {
     boolean existsByEmailIgnoreCase(String email);
 
     List<UserAccount> findAllByEnabledTrueOrderByFullNameAscEmailAsc();
+
+    List<UserAccount> findAllByOrderByFullNameAscEmailAsc();
 }

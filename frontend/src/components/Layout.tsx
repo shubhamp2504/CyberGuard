@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldEllipsis,
+  Users,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -42,7 +43,7 @@ function navLinkClass(isActive: boolean): string {
 }
 
 export function Layout() {
-  const { user, logout, canViewAudit, canMutateProjects } = useAuth();
+  const { user, logout, canViewAudit, canMutateProjects, isAdmin } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -115,28 +116,42 @@ export function Layout() {
             </div>
           </div>
 
-          {canViewAudit && (
+          {(canViewAudit || isAdmin) && (
             <div>
               <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
                 Governance
               </p>
               <div className="space-y-0.5">
-                <NavLink
-                  to="/allowlist"
-                  onClick={() => setSidebarOpen(false)}
-                  className={({ isActive }) => navLinkClass(isActive)}
-                >
-                  <ShieldEllipsis className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Staging Allowlist</span>
-                </NavLink>
-                <NavLink
-                  to="/audit-events"
-                  onClick={() => setSidebarOpen(false)}
-                  className={({ isActive }) => navLinkClass(isActive)}
-                >
-                  <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Audit Log</span>
-                </NavLink>
+                {canViewAudit && (
+                  <>
+                    <NavLink
+                      to="/allowlist"
+                      onClick={() => setSidebarOpen(false)}
+                      className={({ isActive }) => navLinkClass(isActive)}
+                    >
+                      <ShieldEllipsis className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Staging Allowlist</span>
+                    </NavLink>
+                    <NavLink
+                      to="/audit-events"
+                      onClick={() => setSidebarOpen(false)}
+                      className={({ isActive }) => navLinkClass(isActive)}
+                    >
+                      <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>Audit Log</span>
+                    </NavLink>
+                  </>
+                )}
+                {isAdmin && (
+                  <NavLink
+                    to="/admin/users"
+                    onClick={() => setSidebarOpen(false)}
+                    className={({ isActive }) => navLinkClass(isActive)}
+                  >
+                    <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>Users &amp; Roles</span>
+                  </NavLink>
+                )}
               </div>
             </div>
           )}

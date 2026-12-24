@@ -3,6 +3,8 @@ package com.cyberguard.scanner;
 import com.cyberguard.finding.FindingConfidence;
 import com.cyberguard.finding.FindingSeverity;
 import com.cyberguard.scan.ExecutionStatus;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -23,9 +25,22 @@ import java.util.stream.Stream;
 public class BuiltinSourceHygieneScanner implements SourceScannerAdapter {
 
     private static final String TOOL_NAME = "CYBERGUARD_BUILTIN";
-    private static final String VERSION = "1.0.0";
+    private static final String VERSION = "1.1.0";
     private static final long MAX_FILE_BYTES = 1_500_000L;
-    private static final int MAX_FINDINGS_PER_RULE = 40;
+    private static final int DEFAULT_MAX_FINDINGS_PER_RULE = 500;
+
+    private final int maxFindingsPerRule;
+
+    public BuiltinSourceHygieneScanner() {
+        this(DEFAULT_MAX_FINDINGS_PER_RULE);
+    }
+
+    @Autowired
+    public BuiltinSourceHygieneScanner(
+            @Value("${cyberguard.scanner.max-findings-per-rule:500}") int maxFindingsPerRule
+    ) {
+        this.maxFindingsPerRule = Math.max(10, Math.min(maxFindingsPerRule, 5_000));
+    }
 
     private static final Set<String> KEYSTORE_EXTS = Set.of(".pfx", ".p12", ".jks", ".keystore", ".key", ".pem");
     private static final Set<String> TEXT_EXTS = Set.of(
@@ -84,12 +99,29 @@ public class BuiltinSourceHygieneScanner implements SourceScannerAdapter {
         int sqlCount = 0;
         int domCount = 0;
         int execCount = 0;
+        int ignoredByFile = 0;
+        int skippedI18nProps = 0;
+        boolean sqlCapped = false;
+        boolean domCapped = false;
+        boolean execCapped = false;
+
+        List<String> ignorePatterns = loadCyberGuardIgnore(workspace);
 
         try (Stream<Path> walk = Files.walk(workspace)) {
-            List<Path> files = walk
+            List<Path> allFiles = walk
                     .filter(Files::isRegularFile)
                     .filter(p -> !isInSkippedDir(workspace, p))
                     .toList();
+
+            List<Path> files = new ArrayList<>(allFiles.size());
+            for (Path p : allFiles) {
+                String rel = workspace.relativize(p).toString().replace('\\', '/');
+                if (matchesIgnore(rel, ignorePatterns)) {
+                    ignoredByFile++;
+                } else {
+                    files.add(p);
+                }
+            }
 
             for (Path file : files) {
                 if (isCancelled.getAsBoolean()) {
@@ -159,94 +191,122 @@ public class BuiltinSourceHygieneScanner implements SourceScannerAdapter {
                         ));
                     }
 
-                    // Property file plaintext secrets
+                    // Property file plaintext secrets (skip i18n UI label bundles; token check above still runs!)
                     if (lowerName.endsWith(".properties") || lowerName.endsWith(".env")) {
-                        Matcher propMatcher = PROP_SECRET_PATTERN.matcher(line);
-                        if (propMatcher.find() && !line.trim().startsWith("#")) {
-                            String key = propMatcher.group(1);
-                            findings.add(new NormalizedFinding(
-                                    TOOL_NAME,
-                                    "CG-SECRET-PROPERTY",
-                                    "Hardcoded credential property: " + key,
-                                    "Plaintext password/secret/token property detected in configuration file.",
-                                    "SECRETS",
-                                    FindingSeverity.HIGH,
-                                    FindingConfidence.MEDIUM,
-                                    relPath,
-                                    lineNum,
-                                    key + "=[REDACTED]",
-                                    "Hardcoded config credentials expose databases, caches, or external APIs to anyone with repo or artifact access.",
-                                    "Externalize secrets to environment variables, vault, or server JNDI/secret store.",
-                                    "https://owasp.org/Top10/A02_2021-Cryptographic_Failures/"
-                            ));
+                        if (isI18nBundle(relPath, lowerName)) {
+                            if (i == 0) skippedI18nProps++;
+                        } else {
+                            Matcher propMatcher = PROP_SECRET_PATTERN.matcher(line);
+                            if (propMatcher.find() && !line.trim().startsWith("#")) {
+                                String key = propMatcher.group(1);
+                                findings.add(new NormalizedFinding(
+                                        TOOL_NAME,
+                                        "CG-SECRET-PROPERTY",
+                                        "Hardcoded credential property: " + key,
+                                        "Plaintext password/secret/token property detected in configuration file.",
+                                        "SECRETS",
+                                        FindingSeverity.HIGH,
+                                        FindingConfidence.MEDIUM,
+                                        relPath,
+                                        lineNum,
+                                        key + "=[REDACTED]",
+                                        "Hardcoded config credentials expose databases, caches, or external APIs to anyone with repo or artifact access.",
+                                        "Externalize secrets to environment variables, vault, or server JNDI/secret store.",
+                                        "https://owasp.org/Top10/A02_2021-Cryptographic_Failures/"
+                                ));
+                            }
                         }
                     }
 
                     if (lowerName.endsWith(".java")) {
-                        if (sqlCount < MAX_FINDINGS_PER_RULE && SQL_CONCAT_PATTERN.matcher(line).find()) {
-                            sqlCount++;
-                            findings.add(new NormalizedFinding(
-                                    TOOL_NAME,
-                                    "CG-JAVA-SQL-CONCAT",
-                                    "Potential SQL string concatenation",
-                                    "SQL keyword appears concatenated with '+' in Java code. Verify whether user input can reach this query.",
-                                    "SAST",
-                                    FindingSeverity.MEDIUM,
-                                    FindingConfidence.LOW,
-                                    relPath,
-                                    lineNum,
-                                    SecretRedactor.redactText(line.trim()),
-                                    "If untrusted input is concatenated into SQL, attackers may manipulate database queries (SQL injection).",
-                                    "Use parameterized queries (PreparedStatement / NamedParameterJdbcTemplate / JPA bind parameters).",
-                                    "https://owasp.org/Top10/A03_2021-Injection/"
-                            ));
+                        if (SQL_CONCAT_PATTERN.matcher(line).find()) {
+                            if (sqlCount < maxFindingsPerRule) {
+                                sqlCount++;
+                                findings.add(new NormalizedFinding(
+                                        TOOL_NAME,
+                                        "CG-JAVA-SQL-CONCAT",
+                                        "Potential SQL string concatenation",
+                                        "SQL keyword appears concatenated with '+' in Java code. Verify whether user input can reach this query.",
+                                        "SAST",
+                                        FindingSeverity.MEDIUM,
+                                        FindingConfidence.LOW,
+                                        relPath,
+                                        lineNum,
+                                        SecretRedactor.redactText(line.trim()),
+                                        "If untrusted input is concatenated into SQL, attackers may manipulate database queries (SQL injection).",
+                                        "Use parameterized queries (PreparedStatement / NamedParameterJdbcTemplate / JPA bind parameters).",
+                                        "https://owasp.org/Top10/A03_2021-Injection/"
+                                ));
+                            } else {
+                                sqlCapped = true;
+                            }
                         }
-                        if (execCount < MAX_FINDINGS_PER_RULE && EXEC_PATTERN.matcher(line).find()) {
-                            execCount++;
-                            findings.add(new NormalizedFinding(
-                                    TOOL_NAME,
-                                    "CG-JAVA-RISKY-API",
-                                    "Risky command execution or deserialization API usage",
-                                    "Detected Runtime.exec, ProcessBuilder, ObjectInputStream, or XMLDecoder usage.",
-                                    "SAST",
-                                    FindingSeverity.MEDIUM,
-                                    FindingConfidence.LOW,
-                                    relPath,
-                                    lineNum,
-                                    SecretRedactor.redactText(line.trim()),
-                                    "Unsafe command execution or Java deserialization can lead to remote code execution if untrusted input is passed.",
-                                    "Avoid executing OS commands or native deserialization on untrusted data; validate/allowlist strictly or use safe parsers.",
-                                    "https://owasp.org/Top10/A08_2021-Software_and_Data_Integrity_Failures/"
-                            ));
+                        if (EXEC_PATTERN.matcher(line).find()) {
+                            if (execCount < maxFindingsPerRule) {
+                                execCount++;
+                                findings.add(new NormalizedFinding(
+                                        TOOL_NAME,
+                                        "CG-JAVA-RISKY-API",
+                                        "Risky command execution or deserialization API usage",
+                                        "Detected Runtime.exec, ProcessBuilder, ObjectInputStream, or XMLDecoder usage.",
+                                        "SAST",
+                                        FindingSeverity.MEDIUM,
+                                        FindingConfidence.LOW,
+                                        relPath,
+                                        lineNum,
+                                        SecretRedactor.redactText(line.trim()),
+                                        "Unsafe command execution or Java deserialization can lead to remote code execution if untrusted input is passed.",
+                                        "Avoid executing OS commands or native deserialization on untrusted data; validate/allowlist strictly or use safe parsers.",
+                                        "https://owasp.org/Top10/A08_2021-Software_and_Data_Integrity_Failures/"
+                                ));
+                            } else {
+                                execCapped = true;
+                            }
                         }
                     }
 
                     if ((lowerName.endsWith(".js") || lowerName.endsWith(".jsp"))
-                            && domCount < MAX_FINDINGS_PER_RULE
                             && DOM_SINK_PATTERN.matcher(line).find()) {
-                        domCount++;
-                        findings.add(new NormalizedFinding(
-                                TOOL_NAME,
-                                "CG-JS-DOM-SINK",
-                                "Potential unsafe DOM sink / eval usage",
-                                "Detected eval(), document.write(), or innerHTML assignment. Review for XSS if untrusted data flows into it.",
-                                "SAST",
-                                FindingSeverity.MEDIUM,
-                                FindingConfidence.LOW,
-                                relPath,
-                                lineNum,
-                                SecretRedactor.redactText(line.trim()),
-                                "Improperly encoded dynamic content written to DOM sinks may enable cross-site scripting (XSS).",
-                                "Prefer textContent / safe DOM APIs and properly escape untrusted values on both server and client.",
-                                "https://owasp.org/Top10/A03_2021-Injection/"
-                        ));
+                        if (domCount < maxFindingsPerRule) {
+                            domCount++;
+                            findings.add(new NormalizedFinding(
+                                    TOOL_NAME,
+                                    "CG-JS-DOM-SINK",
+                                    "Potential unsafe DOM sink / eval usage",
+                                    "Detected eval(), document.write(), or innerHTML assignment. Review for XSS if untrusted data flows into it.",
+                                    "SAST",
+                                    FindingSeverity.MEDIUM,
+                                    FindingConfidence.LOW,
+                                    relPath,
+                                    lineNum,
+                                    SecretRedactor.redactText(line.trim()),
+                                    "Improperly encoded dynamic content written to DOM sinks may enable cross-site scripting (XSS).",
+                                    "Prefer textContent / safe DOM APIs and properly escape untrusted values on both server and client.",
+                                    "https://owasp.org/Top10/A03_2021-Injection/"
+                            ));
+                        } else {
+                            domCapped = true;
+                        }
                     }
                 }
             }
 
+            StringBuilder summary = new StringBuilder();
+            summary.append("Scanned ").append(files.size()).append(" files; found ").append(findings.size())
+                    .append(" potential/confirmed hygiene items (rule cap=").append(maxFindingsPerRule).append(").");
+            if (skippedI18nProps > 0) {
+                summary.append(" Skipped property-label checks on ").append(skippedI18nProps).append(" i18n bundle(s).");
+            }
+            if (ignoredByFile > 0) {
+                summary.append(" Excluded ").append(ignoredByFile).append(" file(s) via .cyberguardignore.");
+            }
+            if (sqlCapped || domCapped || execCapped) {
+                summary.append(" Some noisy rules reached cap.");
+            }
+
             return new ScannerExecutionResult(
                     TOOL_NAME, VERSION, ExecutionStatus.COMPLETED,
-                    "Scanned " + files.size() + " files; found " + findings.size() + " potential/confirmed hygiene items.",
+                    summary.toString(),
                     System.currentTimeMillis() - start, findings
             );
         } catch (IOException ex) {
@@ -383,5 +443,54 @@ public class BuiltinSourceHygieneScanner implements SourceScannerAdapter {
         } catch (IOException ex) {
             return List.of();
         }
+    }
+
+    private boolean isI18nBundle(String relPath, String lowerName) {
+        if (!lowerName.endsWith(".properties")) return false;
+        String lowerPath = relPath.toLowerCase(Locale.ROOT);
+        return lowerName.startsWith("messages")
+                || lowerName.startsWith("validationmessages")
+                || lowerName.startsWith("applicationmessages")
+                || lowerName.startsWith("labels")
+                || lowerName.startsWith("errors")
+                || lowerPath.contains("/i18n/")
+                || lowerPath.startsWith("i18n/");
+    }
+
+    private List<String> loadCyberGuardIgnore(Path workspace) {
+        Path ignoreFile = workspace.resolve(".cyberguardignore");
+        if (!Files.isRegularFile(ignoreFile)) {
+            return List.of();
+        }
+        List<String> patterns = new ArrayList<>();
+        for (String raw : readLinesSafely(ignoreFile)) {
+            String trimmed = raw.trim().replace('\\', '/');
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue;
+            if (trimmed.startsWith("/")) trimmed = trimmed.substring(1);
+            patterns.add(trimmed.toLowerCase(Locale.ROOT));
+        }
+        return patterns;
+    }
+
+    private boolean matchesIgnore(String relPath, List<String> patterns) {
+        if (patterns.isEmpty()) return false;
+        String lower = relPath.toLowerCase(Locale.ROOT);
+        String fileName = lower.contains("/") ? lower.substring(lower.lastIndexOf('/') + 1) : lower;
+        for (String pat : patterns) {
+            if (pat.endsWith("/")) {
+                if (lower.startsWith(pat) || lower.contains("/" + pat)) return true;
+            } else if (pat.contains("*")) {
+                String regex = "^" + Pattern.quote(pat)
+                        .replace("**", "\\E.*\\Q")
+                        .replace("*", "\\E[^/]*\\Q") + "$";
+                regex = regex.replace("\\Q\\E", "");
+                if (lower.matches(regex) || fileName.matches(regex)) return true;
+            } else {
+                if (lower.equals(pat) || fileName.equals(pat) || lower.startsWith(pat + "/") || lower.contains("/" + pat + "/")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }

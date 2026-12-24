@@ -376,6 +376,13 @@ export function FindingsPage() {
                 <span className={`rounded border px-2 py-0.5 text-[10px] font-semibold ${severityBadge(f.severity)}`}>
                   {f.severity}
                 </span>
+                {f.kevMatched && (
+                  <span className="inline-flex items-center gap-1 rounded border border-rose-500/80 bg-rose-950/80 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-rose-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-rose-400 cg-glow-pulse" aria-hidden="true" />
+                    CISA KEV{f.kevCveId ? ` · ${f.kevCveId}` : ''}
+                    {f.kevRansomwareUse ? ' · RANSOMWARE' : ''}
+                  </span>
+                )}
                 {g && g.slaDays > 0 && (
                   <span className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slatebg px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
                     <Clock className="h-2.5 w-2.5 text-sky-400" aria-hidden="true" />

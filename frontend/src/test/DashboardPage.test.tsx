@@ -92,6 +92,12 @@ vi.mock('../api/dashboard', () => ({
           linkTo: '/findings?severity=CRITICAL',
         },
       ],
+      overdueSlaFindings: 4,
+      avgMttrDays: 3.5,
+      trend30Days: [
+        { date: '2026-12-22', detected: 2, fixed: 1 },
+        { date: '2026-12-23', detected: 5, fixed: 0 },
+      ],
     }),
     health: vi.fn().mockResolvedValue({
       status: 'UP',
@@ -176,6 +182,9 @@ describe('DashboardPage', () => {
     expect(screen.getByText('Asset Authorisation')).toBeInTheDocument();
     expect(screen.getByText('Protected Endpoints')).toBeInTheDocument();
     expect(screen.getByText('Remediation Progress')).toBeInTheDocument();
+    expect(screen.getByText(/4 open findings are past SLA target/i)).toBeInTheDocument();
+    expect(screen.getByText('30-Day Open vs Fixed Trend')).toBeInTheDocument();
+    expect(screen.getByText('3.5d avg')).toBeInTheDocument();
     expect(screen.queryByText(/arrives in Phase 2/i)).not.toBeInTheDocument();
   });
 });

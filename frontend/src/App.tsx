@@ -7,6 +7,7 @@ import { LoadingState } from './components/StateViews';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })));
 const AllowlistPage = lazy(() => import('./pages/AllowlistPage').then((m) => ({ default: m.AllowlistPage })));
 const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((m) => ({ default: m.AuditLogPage })));
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
@@ -48,6 +49,7 @@ export function App() {
               <Route path="/threat-intel" element={<ThreatIntelPage />} />
               <Route path="/allowlist" element={<AllowlistPage />} />
               <Route path="/audit-events" element={<AuditLogPage />} />
+              <Route path="/admin/users" element={<AdminUsersPage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

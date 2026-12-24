@@ -224,8 +224,9 @@ public class ScanJobService {
 
         String cleanUrl = gitSourceService.validateRepoUrl(request.repoUrl()).toString();
         String cleanBranch = gitSourceService.validateBranch(request.branch());
-        Path tempWorkspace = gitSourceService.cloneBranch(cleanUrl, cleanBranch);
-        String label = cleanUrl + "@" + cleanBranch;
+        boolean keepHistory = Boolean.TRUE.equals(request.scanGitHistory());
+        Path tempWorkspace = gitSourceService.cloneBranch(cleanUrl, cleanBranch, keepHistory);
+        String label = cleanUrl + "@" + cleanBranch + (keepHistory ? " (history)" : "");
         return enqueueScan(asset, actor, methods, "GIT_BRANCH", label, request.idempotencyKey(),
                 tempWorkspace, true, ipAddress);
     }
@@ -403,6 +404,9 @@ public class ScanJobService {
                 }
 
                 ScannerExecutionResult result = adapter.scan(workspace, () -> isCancelRequested(jobId));
+                if ("GITLEAKS".equals(result.toolName())) {
+                    gitSourceService.stripGitMetadata(workspace);
+                }
                 ScanExecution exec = new ScanExecution(
                         UUID.randomUUID(),
                         job,

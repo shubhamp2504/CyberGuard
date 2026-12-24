@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -65,4 +66,28 @@ public interface FindingRepository extends JpaRepository<Finding, UUID>, JpaSpec
 
     @Query("SELECT f.scanJob.id, COUNT(f) FROM Finding f WHERE f.scanJob.id IN :scanIds GROUP BY f.scanJob.id")
     List<Object[]> countByScanJobIds(@Param("scanIds") Collection<UUID> scanIds);
+
+    @Query("SELECT f.id, f.severity, f.firstSeenAt FROM Finding f WHERE f.status IN :statuses")
+    List<Object[]> findOpenSlaSnapshot(@Param("statuses") Collection<FindingStatus> statuses);
+
+    @Query("SELECT f.id, f.severity, f.firstSeenAt FROM Finding f WHERE f.project.owner.id = :ownerId AND f.status IN :statuses")
+    List<Object[]> findOwnedOpenSlaSnapshot(@Param("ownerId") UUID ownerId, @Param("statuses") Collection<FindingStatus> statuses);
+
+    @Query("SELECT f.firstSeenAt, f.updatedAt FROM Finding f WHERE f.status = :status")
+    List<Object[]> findTimingSnapshotByStatus(@Param("status") FindingStatus status);
+
+    @Query("SELECT f.firstSeenAt, f.updatedAt FROM Finding f WHERE f.project.owner.id = :ownerId AND f.status = :status")
+    List<Object[]> findOwnedTimingSnapshotByStatus(@Param("ownerId") UUID ownerId, @Param("status") FindingStatus status);
+
+    @Query("SELECT f.firstSeenAt FROM Finding f WHERE f.firstSeenAt >= :since")
+    List<Instant> findFirstSeenSince(@Param("since") Instant since);
+
+    @Query("SELECT f.firstSeenAt FROM Finding f WHERE f.project.owner.id = :ownerId AND f.firstSeenAt >= :since")
+    List<Instant> findOwnedFirstSeenSince(@Param("ownerId") UUID ownerId, @Param("since") Instant since);
+
+    @Query("SELECT f.updatedAt FROM Finding f WHERE f.status = :status AND f.updatedAt >= :since")
+    List<Instant> findUpdatedSinceByStatus(@Param("status") FindingStatus status, @Param("since") Instant since);
+
+    @Query("SELECT f.updatedAt FROM Finding f WHERE f.project.owner.id = :ownerId AND f.status = :status AND f.updatedAt >= :since")
+    List<Instant> findOwnedUpdatedSinceByStatus(@Param("ownerId") UUID ownerId, @Param("status") FindingStatus status, @Param("since") Instant since);
 }

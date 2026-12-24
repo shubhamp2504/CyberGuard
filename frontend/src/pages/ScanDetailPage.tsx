@@ -263,7 +263,12 @@ export function ScanDetailPage() {
               <div key={f.id} className="rounded-lg border border-slate-800 bg-slatebg/50 p-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-white">{f.title}</span>
-                  <span className="flex items-center gap-2">
+                  <span className="flex flex-wrap items-center gap-2">
+                    {f.kevMatched && (
+                      <span className="rounded border border-rose-500/80 bg-rose-950/80 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">
+                        CISA KEV{f.kevRansomwareUse ? ' · RANSOMWARE' : ''}
+                      </span>
+                    )}
                     <span className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">{f.severity}</span>
                     <span className="font-mono text-slate-400">{f.toolName}</span>
                   </span>

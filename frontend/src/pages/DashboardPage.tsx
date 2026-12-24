@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CheckCircle2,
   ClipboardList,
+  Clock,
   FileText,
   FolderGit2,
   Radar,
@@ -13,12 +14,16 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldEllipsis,
+  TrendingUp,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
+  CartesianGrid,
   Cell,
   Pie,
   PieChart,
@@ -251,6 +256,12 @@ export function DashboardPage() {
 
   const criticalCount = severityRows.find((r) => r.severity === 'CRITICAL')?.count ?? 0;
   const highCount = severityRows.find((r) => r.severity === 'HIGH')?.count ?? 0;
+  const overdueSlaCount = summary.overdueSlaFindings ?? 0;
+  const avgMttrDays = summary.avgMttrDays ?? null;
+  const trendData = (summary.trend30Days ?? []).map((pt) => ({
+    ...pt,
+    label: pt.date.slice(5),
+  }));
   const authCoveragePct = percent(summary.authorisedAssets, summary.totalAssets);
   const remediationPct = percent(summary.fixedFindings, summary.totalFindings);
   const declaredPct = percent(summary.declaredAuthEndpoints, summary.totalEndpoints);
@@ -444,6 +455,34 @@ export function DashboardPage() {
             className="inline-flex items-center gap-1 rounded-lg border border-rose-700/80 bg-rose-900/50 px-3 py-1.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-800/70"
           >
             Triage Critical
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+      )}
+
+      {/* Overdue SLA Alert Banner */}
+      {overdueSlaCount > 0 && (
+        <div
+          role="region"
+          aria-label="Overdue SLA alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-700/70 bg-amber-950/30 px-4 py-3"
+        >
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500/20 text-amber-300">
+              <Clock className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <p className="text-sm text-amber-100">
+              <strong className="font-semibold text-amber-200">
+                {overdueSlaCount} open {overdueSlaCount === 1 ? 'finding is' : 'findings are'} past SLA target
+              </strong>
+              {' '}— remediation SLA is 7d Critical · 30d High · 90d Medium · 180d Low (or task due date).
+            </p>
+          </div>
+          <Link
+            to="/findings?status=OPEN"
+            className="inline-flex items-center gap-1 rounded-lg border border-amber-700/80 bg-amber-900/50 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-800/70"
+          >
+            Review Overdue
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
@@ -701,6 +740,90 @@ export function DashboardPage() {
           )}
         </section>
       </div>
+
+      {/* 30-Day Activity & MTTR Trend */}
+      {trendData.length > 0 && (
+        <section className="rounded-xl border border-slate-800/90 bg-surface p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-semibold text-white">
+                <TrendingUp className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                30-Day Open vs Fixed Trend
+              </h2>
+              <p className="text-xs text-slate-400">
+                Daily UTC counts of newly detected findings compared with findings marked FIXED
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slatebg/70 px-3 py-1 text-xs font-medium text-slate-200">
+                <Clock className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
+                MTTR:{' '}
+                <strong className="tabular-nums text-white">
+                  {avgMttrDays !== null ? `${avgMttrDays}d avg` : 'No fixes yet'}
+                </strong>
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-800/70 bg-amber-950/40 px-3 py-1 text-xs font-medium text-amber-200">
+                SLA overdue:{' '}
+                <strong className="tabular-nums">{overdueSlaCount}</strong>
+              </span>
+            </div>
+          </div>
+
+          <figure className="mt-4 h-52 min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={trendData} margin={{ top: 8, right: 16, bottom: 0, left: -12 }}>
+                <defs>
+                  <linearGradient id="cgDetectedGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#f97316" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#f97316" stopOpacity={0.02} />
+                  </linearGradient>
+                  <linearGradient id="cgFixedGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#34d399" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#34d399" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
+                <XAxis
+                  dataKey="label"
+                  stroke="#64748b"
+                  fontSize={11}
+                  minTickGap={24}
+                  tickLine={false}
+                />
+                <YAxis stroke="#64748b" fontSize={11} allowDecimals={false} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#0f172a',
+                    borderColor: '#334155',
+                    borderRadius: '0.5rem',
+                    color: '#f8fafc',
+                    fontSize: '12px',
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="detected"
+                  name="Detected"
+                  stroke="#f97316"
+                  strokeWidth={2}
+                  fill="url(#cgDetectedGrad)"
+                />
+                <Area
+                  type="monotone"
+                  dataKey="fixed"
+                  name="Fixed"
+                  stroke="#34d399"
+                  strokeWidth={2}
+                  fill="url(#cgFixedGrad)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+            <figcaption className="visually-hidden">
+              30-day daily count of newly detected findings versus fixed findings.
+            </figcaption>
+          </figure>
+        </section>
+      )}
 
       {/* Attack-Vector Readiness & Active Exploited Threats */}
       <div className="grid gap-4 lg:grid-cols-12">

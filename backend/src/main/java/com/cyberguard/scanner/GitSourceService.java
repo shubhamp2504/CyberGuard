@@ -61,6 +61,10 @@ public class GitSourceService {
     }
 
     public Path cloneBranch(String rawRepoUrl, String rawBranch) {
+        return cloneBranch(rawRepoUrl, rawBranch, false);
+    }
+
+    public Path cloneBranch(String rawRepoUrl, String rawBranch, boolean keepGitHistory) {
         URI uri = validateRepoUrl(rawRepoUrl);
         String branch = validateBranch(rawBranch);
 
@@ -71,19 +75,24 @@ public class GitSourceService {
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Unable to allocate scan workspace.");
         }
 
-        List<String> cmd = List.of(
+        List<String> cmd = new ArrayList<>(List.of(
                 "git",
                 "-c", "core.hooksPath=/dev/null",
                 "-c", "protocol.file.allow=never",
-                "clone",
-                "--depth", "1",
+                "clone"
+        ));
+        if (!keepGitHistory) {
+            cmd.add("--depth");
+            cmd.add("1");
+        }
+        cmd.addAll(List.of(
                 "--single-branch",
                 "--branch", branch,
                 "--no-tags",
                 "--",
                 uri.toString(),
                 workspace.toString()
-        );
+        ));
 
         CmdResult res = runGit(cmd, CLONE_TIMEOUT_SEC);
         if (res.exitCode != 0) {
@@ -93,8 +102,11 @@ public class GitSourceService {
                             + (res.stderr.isBlank() ? "." : ": " + safeMsg(res.stderr)));
         }
 
-        // Remove .git directory immediately so scanners inspect working tree cleanly and fast.
-        deleteQuietly(workspace.resolve(".git"));
+        // Remove .git directory immediately for shallow scans; when keepGitHistory=true,
+        // ScanJobService runs Gitleaks over commit history first and deletes .git afterward.
+        if (!keepGitHistory) {
+            deleteQuietly(workspace.resolve(".git"));
+        }
 
         long totalBytes = computeSize(workspace);
         if (totalBytes > MAX_WORKSPACE_BYTES) {
@@ -103,6 +115,12 @@ public class GitSourceService {
                     "Cloned branch exceeds 2 GB workspace safety limit.");
         }
         return workspace;
+    }
+
+    public void stripGitMetadata(Path workspace) {
+        if (workspace != null) {
+            deleteQuietly(workspace.resolve(".git"));
+        }
     }
 
     public URI validateRepoUrl(String rawRepoUrl) {

@@ -30,7 +30,7 @@ export const scansApi = {
 
   async launchGitScan(
     assetId: string,
-    payload: { repoUrl: string; branch: string; methods: string[] }
+    payload: { repoUrl: string; branch: string; methods: string[]; scanGitHistory?: boolean }
   ): Promise<ScanJob> {
     const res = await api.post<ScanJob>(`/api/v1/assets/${assetId}/scans/git`, payload);
     return res.data;
